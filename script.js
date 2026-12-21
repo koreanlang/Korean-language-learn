@@ -1,0 +1,1310 @@
+let CLOUD_SYNC_URL = localStorage.getItem('dilcik_cloud_url') || (typeof CLOUD_SYNC_URL_DEFAULT !== 'undefined' ? CLOUD_SYNC_URL_DEFAULT : '');
+
+const baseIcons = (typeof siteThemeConfig !== 'undefined' && siteThemeConfig.icons)
+  ? { ...siteThemeConfig.icons }
+  : { xp: '🔥', community: '🏆', streak: '🔥', xpStat: '⭐', learned: '📚', tasks: '📝', lock: '🔒', crown: '👑', friends: '👥', chat: '💬', sound: '🔊', avatar: '🐰' };
+
+let state = {
+  theme: 'day',
+  isLoggedIn: false,
+  isAdmin: false,
+  userName: 'Qonaq',
+  userEmail: 'guest@dilcik.az',
+  xp: 40,
+  streak: 1,
+  tasksDone: 0,
+  avatar: baseIcons.avatar,
+  logoDayData: '',
+  logoNightData: '',
+  logoDayPath: (typeof siteThemeConfig !== 'undefined' ? siteThemeConfig.logoDayFile : 'logo-day.png'),
+  logoNightPath: (typeof siteThemeConfig !== 'undefined' ? siteThemeConfig.logoNightFile : 'logo-night.png'),
+  icons: { ...baseIcons },
+  siteTitle: 'dilcik',
+  customDayBg: '#ffeaf4',
+  customNightBg: '#13203f',
+  lastLoginDate: new Date().toDateString(),
+  activityLog: [],
+  lessons: [],
+  deletedLessonIds: JSON.parse(localStorage.getItem('dilcik_deleted_lessons')) || [],
+  words: JSON.parse(localStorage.getItem('dilcik_words')) || defaultWords,
+  stories: [],
+  users: JSON.parse(localStorage.getItem('dilcik_users')) || defaultUsers,
+  friends: JSON.parse(localStorage.getItem('dilcik_friends')) || ['u1'],
+  messages: JSON.parse(localStorage.getItem('dilcik_messages')) || defaultMessages,
+  currentLessonId: 'elifba',
+  currentStoryId: null,
+  dictMode: 'grid',
+  dictFilter: 'all',
+  flashcardIndex: 0,
+  activeChatUserId: 'u1',
+  communityTab: 'board',
+  testTransitioning: false
+};
+
+let editingLessonId = null;
+let activeWordEl = null;
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+}
+function escapeAttr(str) {
+  return escapeHtml(str).replace(/\n/g, ' ');
+}
+
+function buildMergedLessons(staticLessons, savedLessons, deletedIds) {
+  const delSet = new Set(deletedIds || []);
+  const savedMap = new Map((savedLessons || []).map(l => [l.id, l]));
+  const merged = [];
+
+  staticLessons.forEach(sl => {
+    if (delSet.has(sl.id)) return;
+    if (savedMap.has(sl.id) && savedMap.get(sl.id).updatedInUi) {
+      merged.push(savedMap.get(sl.id));
+      savedMap.delete(sl.id);
+    } else {
+      merged.push(sl);
+    }
+  });
+
+  savedMap.forEach((val, key) => {
+    if (delSet.has(key)) return;
+    if (!merged.find(m => m.id === key)) merged.push(val);
+  });
+
+  (savedLessons || []).forEach(sl => {
+    if (delSet.has(sl.id)) return;
+    const idx = merged.findIndex(m => m.id === sl.id);
+    if (idx !== -1 && sl.updatedInUi) merged[idx] = sl;
+    else if (idx === -1) merged.push(sl);
+  });
+
+  return merged.length ? merged : staticLessons;
+}
+
+function mergeStaticLessons() {
+  const saved = JSON.parse(localStorage.getItem('dilcik_lessons')) || [];
+  state.lessons = buildMergedLessons(defaultLessons, saved, state.deletedLessonIds);
+}
+
+function mergeStaticStories() {
+  const saved = JSON.parse(localStorage.getItem('dilcik_stories')) || [];
+  const valid = saved.filter(s =>
+    s && s.title && String(s.title).trim().toLowerCase() !== 'b' &&
+    s.content && String(s.content).trim() !== 'b' && String(s.content).trim() !== ''
+  );
+  state.stories = valid.length ? valid : (typeof defaultStories !== 'undefined' ? defaultStories : []);
+  if (!state.stories.find(s => s.id === state.currentStoryId)) {
+    state.currentStoryId = state.stories[0]?.id || null;
+  }
+}
+
+// === LOQO VƏ EMOJİ TƏTBİQİ ===
+function applyLogoForTheme() {
+  const img = document.getElementById('themeLogoImg');
+  const fallback = document.getElementById('logoArtFallback');
+  if (!img || !fallback) return;
+
+  const isDark = state.theme === 'dark';
+  const source = isDark
+    ? (state.logoNightData || state.logoNightPath || 'logo-night.png')
+    : (state.logoDayData || state.logoDayPath || 'logo-day.png');
+
+  img.onload = () => {
+    img.style.display = 'block';
+    fallback.style.display = 'none';
+  };
+  img.onerror = () => {
+    img.style.display = 'none';
+    fallback.style.display = 'block'; // Figma fallback loqosu
+  };
+  img.src = source;
+}
+
+function handleLogoError() {
+  const img = document.getElementById('themeLogoImg');
+  const fallback = document.getElementById('logoArtFallback');
+  if (img) img.style.display = 'none';
+  if (fallback) fallback.style.display = 'block';
+}
+
+function applyIcons() {
+  document.querySelectorAll('[data-emoji]').forEach(el => {
+    const key = el.dataset.emoji;
+    if (state.icons && state.icons[key]) {
+      el.textContent = state.icons[key];
+    }
+  });
+  if (state.avatar === baseIcons.avatar && state.icons.avatar) {
+    state.avatar = state.icons.avatar;
+  }
+}
+
+function initApp() {
+  const saved = JSON.parse(localStorage.getItem('dilcik_user'));
+  if (saved) {
+    state = {
+      ...state,
+      ...saved,
+      isAdmin: false,
+      icons: { ...baseIcons, ...(saved.icons || {}) }
+    };
+  }
+
+  mergeStaticLessons();
+  mergeStaticStories();
+  initWordTooltip();
+
+  const today = new Date().toDateString();
+  if (state.lastLoginDate !== today) {
+    state.streak += 1;
+    state.lastLoginDate = today;
+    addXP(10, 'Gündəlik giriş bonusu (+10 XP)');
+  } else if (state.activityLog.length === 0) {
+    state.activityLog.unshift(`${today}: Sayta giriş edildi (Seriya: ${state.streak} gün)`);
+  }
+
+  syncCurrentUserToDirectory();
+
+  if (state.avatar && state.avatar.startsWith('data:image')) {
+    renderAvatar(state.avatar);
+  } else {
+    renderAvatar(state.avatar || state.icons.avatar || '🐰');
+  }
+
+  if (state.siteTitle) document.getElementById('siteTitleText').textContent = state.siteTitle;
+  if (state.customDayBg) document.documentElement.style.setProperty('--bg-main', state.customDayBg);
+  if (state.theme === 'dark') {
+    document.body.classList.add('dark-mode');
+    document.getElementById('themeToggleBtn').textContent = '🌙';
+    if (state.customNightBg) document.documentElement.style.setProperty('--bg-main', state.customNightBg);
+  }
+
+  applyIcons();
+  applyLogoForTheme();
+
+  renderSidebar('lessons');
+  renderLesson();
+  renderDictionary();
+  renderStories();
+  loadTestQuestion();
+  renderProfile();
+  renderCommunity();
+  updateHeaderXP();
+  saveState(false);
+
+  fetchFromCloud();
+  setupLiveSync();
+
+  window.addEventListener('scroll', hideWordTooltip, true);
+  window.addEventListener('resize', hideWordTooltip);
+}
+
+function syncCurrentUserToDirectory() {
+  const id = state.userEmail || 'me';
+  const existing = state.users.find(u => u.email === state.userEmail);
+  const nowStr = 'Bugün ' + new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
+
+  if (existing) {
+    existing.name = state.userName;
+    existing.xp = state.xp;
+    existing.streak = state.streak;
+    existing.avatar = state.avatar;
+    existing.lastLogin = nowStr;
+  } else {
+    state.users.unshift({
+      id, name: state.userName, email: state.userEmail,
+      xp: state.xp, streak: state.streak, avatar: state.avatar, lastLogin: nowStr
+    });
+  }
+}
+
+function saveState(syncCloud = true) {
+  syncCurrentUserToDirectory();
+  localStorage.setItem('dilcik_user', JSON.stringify(state));
+  localStorage.setItem('dilcik_lessons', JSON.stringify(state.lessons));
+  localStorage.setItem('dilcik_deleted_lessons', JSON.stringify(state.deletedLessonIds));
+  localStorage.setItem('dilcik_words', JSON.stringify(state.words));
+  localStorage.setItem('dilcik_stories', JSON.stringify(state.stories));
+  localStorage.setItem('dilcik_users', JSON.stringify(state.users));
+  localStorage.setItem('dilcik_friends', JSON.stringify(state.friends));
+  localStorage.setItem('dilcik_messages', JSON.stringify(state.messages));
+
+  if (syncCloud) {
+    broadcastLocalSync();
+    if (state.isAdmin) syncToCloud();
+  }
+}
+
+// === CLOUD SYNC ===
+function updateCloudStatusUI() {
+  const el = document.getElementById('cloudSyncStatus');
+  if (!el) return;
+  el.textContent = CLOUD_SYNC_URL
+    ? `Aktiv ✅ (${CLOUD_SYNC_URL})`
+    : 'Gözləmədə (Admin ilk dəyişiklik edəndə avtomatik yaranacaq)';
+}
+
+async function syncToCloud() {
+  const payload = {
+    lessons: state.lessons,
+    deletedLessonIds: state.deletedLessonIds,
+    words: state.words,
+    stories: state.stories,
+    logoDayData: state.logoDayData,
+    logoNightData: state.logoNightData,
+    logoDayPath: state.logoDayPath,
+    logoNightPath: state.logoNightPath,
+    icons: state.icons,
+    siteTitle: state.siteTitle,
+    customDayBg: state.customDayBg,
+    customNightBg: state.customNightBg,
+    updatedAt: Date.now()
+  };
+  try {
+    if (CLOUD_SYNC_URL) {
+      await fetch(CLOUD_SYNC_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      updateCloudStatusUI();
+    } else {
+      const res = await fetch('https://jsonblob.com/api/jsonBlob', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const loc = res.headers.get('Location') || res.headers.get('location');
+      if (loc) {
+        CLOUD_SYNC_URL = loc;
+        localStorage.setItem('dilcik_cloud_url', CLOUD_SYNC_URL);
+        updateCloudStatusUI();
+      }
+    }
+  } catch (err) {
+    console.warn('Cloud sync xətası:', err);
+  }
+}
+
+async function fetchFromCloud() {
+  const url = CLOUD_SYNC_URL || localStorage.getItem('dilcik_cloud_url');
+  updateCloudStatusUI();
+  if (!url) return;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const data = await res.json();
+    applyRemoteData(data);
+  } catch (e) {
+    console.warn('Cloud oxunmadı:', e);
+  }
+}
+
+function applyRemoteData(data) {
+  if (!data || typeof data !== 'object') return;
+  if (Array.isArray(data.deletedLessonIds)) state.deletedLessonIds = data.deletedLessonIds;
+  if (Array.isArray(data.lessons)) {
+    state.lessons = buildMergedLessons(defaultLessons, data.lessons, state.deletedLessonIds);
+  }
+  if (Array.isArray(data.words) && data.words.length > 0) state.words = data.words;
+  if (Array.isArray(data.stories) && data.stories.length > 0) {
+    state.stories = data.stories;
+    if (!state.stories.find(s => s.id === state.currentStoryId)) {
+      state.currentStoryId = state.stories[0]?.id || null;
+    }
+  }
+  if (data.logoDayData) state.logoDayData = data.logoDayData;
+  if (data.logoNightData) state.logoNightData = data.logoNightData;
+  if (data.logoDayPath) state.logoDayPath = data.logoDayPath;
+  if (data.logoNightPath) state.logoNightPath = data.logoNightPath;
+  if (data.icons) state.icons = { ...state.icons, ...data.icons };
+  if (data.siteTitle) {
+    state.siteTitle = data.siteTitle;
+    document.getElementById('siteTitleText').textContent = data.siteTitle;
+  }
+
+  applyIcons();
+  applyLogoForTheme();
+
+  if (!state.lessons.find(l => l.id === state.currentLessonId)) {
+    state.currentLessonId = state.lessons[0]?.id || 'elifba';
+  }
+
+  localStorage.setItem('dilcik_lessons', JSON.stringify(state.lessons));
+  localStorage.setItem('dilcik_deleted_lessons', JSON.stringify(state.deletedLessonIds));
+  localStorage.setItem('dilcik_words', JSON.stringify(state.words));
+  localStorage.setItem('dilcik_stories', JSON.stringify(state.stories));
+
+  renderSidebar('lessons');
+  renderLesson();
+  renderDictionary();
+  renderStories();
+}
+
+function broadcastLocalSync() {
+  const payload = {
+    lessons: state.lessons,
+    deletedLessonIds: state.deletedLessonIds,
+    words: state.words,
+    stories: state.stories,
+    logoDayData: state.logoDayData,
+    logoNightData: state.logoNightData,
+    logoDayPath: state.logoDayPath,
+    logoNightPath: state.logoNightPath,
+    icons: state.icons,
+    siteTitle: state.siteTitle,
+    updatedAt: Date.now()
+  };
+  if ('BroadcastChannel' in window) {
+    try {
+      const bc = new BroadcastChannel('dilcik_sync');
+      bc.postMessage({ type: 'SYNC', payload });
+      bc.close();
+    } catch (e) {}
+  }
+}
+
+function setupLiveSync() {
+  if ('BroadcastChannel' in window) {
+    const bc = new BroadcastChannel('dilcik_sync');
+    bc.onmessage = ev => {
+      if (ev.data && ev.data.type === 'SYNC') {
+        applyRemoteData(ev.data.payload);
+        showToast('🔄 Dərslər / loqo yeniləndi!');
+      }
+    };
+  }
+  window.addEventListener('storage', e => {
+    if (e.key === 'dilcik_lessons' || e.key === 'dilcik_words' || e.key === 'dilcik_stories') {
+      mergeStaticLessons();
+      state.words = JSON.parse(localStorage.getItem('dilcik_words')) || state.words;
+      mergeStaticStories();
+      renderSidebar('lessons');
+      renderLesson();
+      renderDictionary();
+      renderStories();
+    }
+  });
+}
+
+function manualCloudSync() {
+  if (!state.isAdmin) return;
+  syncToCloud().then(() => showToast('☁️ Dəyişikliklər hamı üçün buluda yazıldı!'));
+}
+
+function generateLessonsJsContent() {
+  const cloudLine = CLOUD_SYNC_URL ? `const CLOUD_SYNC_URL_DEFAULT = "${CLOUD_SYNC_URL}";` : `const CLOUD_SYNC_URL_DEFAULT = "";`;
+  return `// Avtomatik yaradılmış lessons.js faylı (${new Date().toLocaleString('az-AZ')})
+${cloudLine}
+
+const siteThemeConfig = {
+  logoDayFile: ${JSON.stringify(state.logoDayPath || 'logo-day.png')},
+  logoNightFile: ${JSON.stringify(state.logoNightPath || 'logo-night.png')},
+  icons: ${JSON.stringify(state.icons, null, 2)}
+};
+
+const defaultLessons = ${JSON.stringify(state.lessons, null, 2)};
+
+const defaultWords = ${JSON.stringify(state.words, null, 2)};
+
+const defaultStories = ${JSON.stringify(state.stories, null, 2)};
+
+const storyGlossary = ${JSON.stringify(typeof storyGlossary !== 'undefined' ? storyGlossary : {}, null, 2)};
+
+const defaultUsers = ${JSON.stringify(state.users, null, 2)};
+
+const defaultMessages = ${JSON.stringify(state.messages, null, 2)};
+`;
+}
+
+function copyLessonsJsCode() {
+  if (!state.isAdmin) return;
+  navigator.clipboard.writeText(generateLessonsJsContent()).then(() => {
+    showToast('📋 lessons.js kodu kopyalandı!');
+  }).catch(() => showToast('Kopyalamaq alınmadı, "Yüklə" düyməsini istifadə edin.'));
+}
+
+function downloadLessonsJsFile() {
+  if (!state.isAdmin) return;
+  const blob = new Blob([generateLessonsJsContent()], { type: 'text/javascript;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'lessons.js';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('💾 Yenilənmiş lessons.js yükləndi!');
+}
+
+// === TOOLTIP ===
+function initWordTooltip() {
+  if (document.getElementById('wordTooltip')) return;
+  const el = document.createElement('div');
+  el.id = 'wordTooltip';
+  el.className = 'word-tooltip';
+  document.body.appendChild(el);
+}
+
+function getTranslation(word) {
+  const raw = String(word || '').trim();
+  if (!raw) return '';
+  const key = raw.toLowerCase();
+  const glossary = typeof storyGlossary !== 'undefined' ? storyGlossary : {};
+
+  if (glossary[raw]) return glossary[raw];
+  if (glossary[key]) return glossary[key];
+
+  for (const w of state.words) {
+    if (!w || !w.word) continue;
+    if (w.word.toLowerCase() === key) return w.meaning || w.word;
+    const baseMeaning = String(w.meaning || '').split('(')[0].trim().toLowerCase();
+    if (baseMeaning && baseMeaning === key) return `${w.word} — ${w.meaning}`;
+  }
+  return '';
+}
+
+function buildStoryHtml(text) {
+  const str = String(text || '');
+  const parts = [];
+  const regex = /([\p{L}\p{N}]+)/gu;
+  let lastIndex = 0;
+  let m;
+
+  while ((m = regex.exec(str)) !== null) {
+    if (m.index > lastIndex) parts.push(escapeHtml(str.slice(lastIndex, m.index)));
+    const word = m[0];
+    const trans = getTranslation(word);
+    const cls = trans ? 'story-word has-trans' : 'story-word';
+    const tip = trans || 'Tərcümə tapılmadı';
+    parts.push(
+      `<span class="${cls}" data-word="${escapeAttr(word)}" data-tooltip="${escapeAttr(tip)}">${escapeHtml(word)}</span>`
+    );
+    lastIndex = regex.lastIndex;
+  }
+  if (lastIndex < str.length) parts.push(escapeHtml(str.slice(lastIndex)));
+  return parts.join('');
+}
+
+function showWordTooltip(el) {
+  const tipEl = document.getElementById('wordTooltip');
+  if (!tipEl || !el) return;
+  const text = el.dataset.tooltip || '';
+  if (!text) return;
+
+  tipEl.textContent = text;
+  const rect = el.getBoundingClientRect();
+  tipEl.style.left = (rect.left + rect.width / 2) + 'px';
+  tipEl.style.top = (rect.top - 10) + 'px';
+  tipEl.classList.add('show');
+  activeWordEl = el;
+}
+
+function hideWordTooltip() {
+  const tipEl = document.getElementById('wordTooltip');
+  if (tipEl) tipEl.classList.remove('show');
+  activeWordEl = null;
+}
+
+// === KÖMƏKÇİ ===
+function showToast(msg) {
+  const t = document.getElementById('toastBox');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function addXP(amount, reason) {
+  state.xp += amount;
+  state.tasksDone += 1;
+  const now = new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
+  state.activityLog.unshift(`${new Date().toDateString()} ${now} — ${reason}`);
+  updateHeaderXP();
+  renderProfile();
+  renderCommunity();
+  saveState(false);
+  showToast(`✨ +${amount} XP qazandınız! (${reason})`);
+}
+
+function updateHeaderXP() {
+  document.getElementById('xpDisplay').textContent = state.xp;
+}
+
+// === NAVİQASİYA ===
+function switchMainTab(tab) {
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+  });
+
+  const views = {
+    lessons: 'view-lessons',
+    dictionary: 'view-dictionary',
+    stories: 'view-stories',
+    test: 'view-test',
+    community: 'view-community',
+    profile: 'view-profile'
+  };
+
+  document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
+  document.getElementById(views[tab]).classList.add('active');
+  hideWordTooltip();
+
+  const sidebar = document.getElementById('sidebar');
+  if (tab === 'test' || tab === 'profile' || tab === 'community') {
+    sidebar.style.display = 'none';
+    document.getElementById('workspaceGrid').style.gridTemplateColumns = '1fr';
+  } else {
+    sidebar.style.display = 'flex';
+    document.getElementById('workspaceGrid').style.gridTemplateColumns = '240px 1fr';
+    if (tab === 'lessons') {
+      document.getElementById('sidebarTitle').textContent = 'Dərslər';
+      renderSidebar('lessons');
+    } else if (tab === 'dictionary') {
+      document.getElementById('sidebarTitle').textContent = 'Mövzular';
+      renderSidebar('dictionary');
+    } else if (tab === 'stories') {
+      document.getElementById('sidebarTitle').textContent = 'Hekayələr';
+      renderSidebar('stories');
+      renderStories();
+    }
+  }
+
+  if (tab === 'profile') renderProfile();
+  if (tab === 'community') renderCommunity();
+}
+
+// === SIDEBAR ===
+function renderSidebar(mode = 'lessons') {
+  const list = document.getElementById('sidebarList');
+  list.innerHTML = '';
+
+  if (mode === 'lessons') {
+    state.lessons.forEach(l => {
+      const btn = document.createElement('button');
+      btn.className = 'side-item' + (l.id === state.currentLessonId ? ' active' : '');
+      btn.textContent = l.title;
+      btn.onclick = () => {
+        state.currentLessonId = l.id;
+        renderSidebar('lessons');
+        renderLesson();
+      };
+      list.appendChild(btn);
+    });
+  } else if (mode === 'dictionary') {
+    const topics = [...new Set(state.words.map(w => w.topic || 'Mövzu 1'))];
+    topics.forEach((tp, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'side-item' + (i === 0 ? ' active' : '');
+      btn.textContent = tp;
+      btn.onclick = () => {
+        state.flashcardIndex = 0;
+        renderFlashcard();
+      };
+      list.appendChild(btn);
+    });
+  } else if (mode === 'stories') {
+    state.stories.forEach((s) => {
+      const btn = document.createElement('button');
+      btn.className = 'side-item' + (s.id === state.currentStoryId ? ' active' : '');
+      btn.textContent = s.title || 'Hekayə';
+      btn.onclick = () => {
+        state.currentStoryId = s.id;
+        renderSidebar('stories');
+        renderStories();
+      };
+      list.appendChild(btn);
+    });
+  }
+}
+
+// === DƏRSLƏR ===
+function renderLesson() {
+  const lesson = state.lessons.find(l => l.id === state.currentLessonId) || state.lessons[0];
+  if (!lesson) return;
+
+  document.getElementById('lessonTitlePill').textContent = lesson.title;
+  document.getElementById('lessonDescription').textContent = lesson.desc;
+
+  const grid = document.getElementById('lessonGrid');
+  grid.innerHTML = '';
+
+  lesson.cards.forEach(card => {
+    const box = document.createElement('div');
+    box.className = 'letter-box';
+    box.innerHTML = `<span>${card}</span><span class="letter-sub">Səsləndir <span data-emoji="sound">${state.icons.sound}</span></span>`;
+    box.onclick = () => {
+      speakText(card);
+      addXP(2, `"${card}" hərfi təkrarlandı`);
+    };
+    grid.appendChild(box);
+  });
+
+  document.getElementById('adminLessonBar').style.display = state.isAdmin ? 'flex' : 'none';
+}
+
+// === LÜĞƏT ===
+function setDictMode(mode) {
+  state.dictMode = mode;
+  document.getElementById('btnDictGrid').classList.toggle('active', mode === 'grid');
+  document.getElementById('btnDictCards').classList.toggle('active', mode === 'cards');
+  document.getElementById('dictGridContainer').style.display = mode === 'grid' ? 'grid' : 'none';
+  document.getElementById('dictFlashcardContainer').style.display = mode === 'cards' ? 'flex' : 'none';
+  if (mode === 'cards') renderFlashcard();
+}
+
+function setDictFilter(filter, btnEl) {
+  state.dictFilter = filter;
+  document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+  btnEl.classList.add('active');
+  renderDictionary();
+}
+
+function renderDictionary() {
+  const container = document.getElementById('dictGridContainer');
+  container.innerHTML = '';
+
+  const filtered = state.words.filter(w => state.dictFilter === 'all' ? true : w.status === state.dictFilter);
+
+  filtered.forEach(w => {
+    const card = document.createElement('div');
+    card.className = 'dict-word-card';
+    card.innerHTML = `
+      <div class="dict-word-left">
+        <div class="dict-word-title">${w.word}</div>
+        <div class="dict-word-meaning">${w.meaning}</div>
+        <div class="letter-sub">${w.topic || 'Mövzu 1'} • ${w.status === 'known' ? '✅ Öyrənildi' : '🔁 Təkrar'}</div>
+      </div>
+      <div class="sound-wave" title="Səsləndir">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+    `;
+    card.onclick = () => {
+      speakText(w.word);
+      showToast(`🔊 ${w.word} — ${w.meaning}`);
+    };
+    container.appendChild(card);
+  });
+
+  if (state.dictMode === 'cards') renderFlashcard();
+}
+
+function renderFlashcard() {
+  const list = state.words.filter(w => state.dictFilter === 'all' || w.status === state.dictFilter);
+  if (list.length === 0) {
+    document.getElementById('fcWord').textContent = 'Söz yoxdur';
+    return;
+  }
+  if (state.flashcardIndex >= list.length) state.flashcardIndex = 0;
+  const current = list[state.flashcardIndex];
+  document.getElementById('fcTopic').textContent = current.topic || 'Mövzu 1';
+  document.getElementById('fcWord').textContent = current.word;
+}
+
+function speakCurrentCard() { speakText(document.getElementById('fcWord').textContent); }
+function nextFlashcard() { state.flashcardIndex += 1; renderFlashcard(); }
+
+function markFlashcard(status) {
+  const list = state.words.filter(w => state.dictFilter === 'all' || w.status === state.dictFilter);
+  if (list.length === 0) return;
+  const current = list[state.flashcardIndex % list.length];
+  current.status = status;
+  saveState(false);
+  if (status === 'known') addXP(5, `"${current.word}" sözü öyrənildi`);
+  else showToast(`🔁 "${current.word}" təkrar siyahısına salındı`);
+  nextFlashcard();
+}
+
+// === HEKAYƏLƏR ===
+function renderStories() {
+  const container = document.getElementById('storiesContainer');
+  if (!container) return;
+
+  if (!state.stories.length) {
+    container.innerHTML = `<div class="story-card story-single"><div class="story-text">Hekayə yoxdur</div></div>`;
+    return;
+  }
+
+  if (!state.currentStoryId || !state.stories.find(s => s.id === state.currentStoryId)) {
+    state.currentStoryId = state.stories[0].id;
+  }
+
+  const st = state.stories.find(s => s.id === state.currentStoryId) || state.stories[0];
+  const storyHtml = buildStoryHtml(st.content);
+
+  container.innerHTML = `
+    <div class="story-card story-single">
+      <div class="story-pill">${escapeHtml(st.title)}</div>
+      <div class="story-text">${storyHtml}</div>
+    </div>
+  `;
+
+  container.querySelectorAll('.story-word').forEach(span => {
+    span.addEventListener('mouseenter', () => showWordTooltip(span));
+    span.addEventListener('mouseleave', hideWordTooltip);
+    span.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showWordTooltip(span);
+      speakText(span.dataset.word || span.textContent);
+      addXP(2, `"${span.textContent}" sözü təkrarlandı`);
+      clearTimeout(span._hideTimer);
+      span._hideTimer = setTimeout(hideWordTooltip, 2500);
+    });
+  });
+
+  document.getElementById('adminStoryBar').style.display = state.isAdmin ? 'flex' : 'none';
+}
+
+// === TEST ===
+let currentTestAnswer = '';
+
+function loadTestQuestion() {
+  state.testTransitioning = false;
+  const pool = [
+    { q: 'Koreya əlifbası (Hangul) hansı ildə yaradılıb?', a: '1443', opts: ['1443', '1550', '1890', '1923'] },
+    { q: 'Hangul əlifbasında cəmi neçə əsas hərf var?', a: '24', opts: ['24', '40', '21', '19'] },
+    { q: '"안녕" sözü nə deməkdir?', a: 'Salam', opts: ['Salam', 'Sağ ol', 'Məktəb', 'Sevgi'] },
+    { q: 'Hangul əlifbasını hansı kral yaradıb?', a: 'Kral Böyük Seconq', opts: ['Kral Böyük Seconq', 'Kral Sejong 2', 'Kral Tanqun', 'Kral Munmu'] },
+    { q: 'Samitlərin neçəsi qoşa samitdir?', a: '5', opts: ['5', '4', '6', '3'] }
+  ];
+  const item = pool[Math.floor(Math.random() * pool.length)];
+  currentTestAnswer = item.a;
+  document.getElementById('testQuestion').textContent = item.q;
+  document.getElementById('testFeedback').textContent = '';
+
+  const optsBox = document.getElementById('testOptions');
+  optsBox.innerHTML = '';
+  item.opts.sort(() => Math.random() - 0.5).forEach(opt => {
+    const b = document.createElement('button');
+    b.className = 'btn-soft';
+    b.textContent = opt;
+    b.onclick = () => {
+      if (state.testTransitioning) return;
+      state.testTransitioning = true;
+
+      const fb = document.getElementById('testFeedback');
+      if (opt === currentTestAnswer) {
+        fb.style.color = '#16a34a';
+        fb.textContent = '✅ Doğru cavab! +15 XP';
+        addXP(15, 'Test sualı düzgün cavablandırıldı');
+      } else {
+        fb.style.color = '#dc2626';
+        fb.textContent = `❌ Səhv! Doğru cavab: ${currentTestAnswer}`;
+      }
+
+      setTimeout(() => loadTestQuestion(), 1200);
+    };
+    optsBox.appendChild(b);
+  });
+}
+
+// === YARIŞMA & DOSTLAR ===
+function setCommunityTab(tab) {
+  state.communityTab = tab;
+  document.getElementById('btnBoardTab').classList.toggle('active', tab === 'board');
+  document.getElementById('btnFriendsTab').classList.toggle('active', tab === 'friends');
+  document.getElementById('communityBoard').style.display = tab === 'board' ? 'block' : 'none';
+  document.getElementById('communityFriends').style.display = tab === 'friends' ? 'flex' : 'none';
+  renderCommunity();
+}
+
+function renderCommunity() {
+  const board = document.getElementById('leaderboardList');
+  if (board) {
+    board.innerHTML = '';
+    const sorted = [...state.users].sort((a, b) => b.xp - a.xp);
+    const medals = ['🥇', '🥈', '🥉'];
+
+    sorted.forEach((u, idx) => {
+      const isMe = u.email === state.userEmail;
+      const row = document.createElement('div');
+      row.className = 'dict-word-card';
+      row.innerHTML = `
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:20px; font-weight:700;">${medals[idx] || (idx + 1) + '.'}</span>
+          <div class="avatar-btn" style="width:36px; height:36px; font-size:16px;">${u.avatar || state.icons.avatar}</div>
+          <div>
+            <div class="dict-word-title">${u.name} ${isMe ? '(Siz)' : ''}</div>
+            <div class="letter-sub">${state.icons.streak} ${u.streak} gün seriya • Son giriş: ${u.lastLogin || 'İndi'}</div>
+          </div>
+        </div>
+        <div style="font-weight:700; color:var(--accent-pink); font-size:15px;">${state.icons.xpStat} ${u.xp} XP</div>
+      `;
+      board.appendChild(row);
+    });
+  }
+
+  const usersList = document.getElementById('usersFriendList');
+  if (usersList) {
+    usersList.innerHTML = '';
+    state.users.forEach(u => {
+      if (u.email === state.userEmail) return;
+      const isFriend = state.friends.includes(u.id);
+      const div = document.createElement('div');
+      div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:var(--bg-main); padding:8px 10px; border-radius:10px; border:1px solid var(--border-color);';
+      div.innerHTML = `
+        <div>
+          <b>${u.avatar || state.icons.avatar} ${u.name}</b>
+          <div class="letter-sub">${state.icons.xpStat} ${u.xp} XP</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn-soft" style="padding:4px 10px; font-size:12px;" onclick="toggleFriend('${u.id}')">
+            ${isFriend ? '✅ Dost' : '+ Dost Əlavə Et'}
+          </button>
+          <button class="btn-primary" style="padding:4px 10px; font-size:12px;" onclick="openChatWith('${u.id}')">
+            ${state.icons.chat} Mesaj
+          </button>
+        </div>
+      `;
+      usersList.appendChild(div);
+    });
+  }
+
+  renderChatBox();
+}
+
+function toggleFriend(userId) {
+  if (state.friends.includes(userId)) {
+    state.friends = state.friends.filter(id => id !== userId);
+    showToast('Dostluqdan çıxarıldı');
+  } else {
+    state.friends.push(userId);
+    addXP(5, 'Yeni dost əlavə edildi');
+  }
+  saveState(false);
+  renderCommunity();
+}
+
+function openChatWith(userId) {
+  state.activeChatUserId = userId;
+  renderChatBox();
+}
+
+function renderChatBox() {
+  const box = document.getElementById('chatMessagesBox');
+  const title = document.getElementById('chatWithTitle');
+  if (!box || !title) return;
+
+  const target = state.users.find(u => u.id === state.activeChatUserId) || state.users[0];
+  if (!target) return;
+  title.innerHTML = `<span data-emoji="chat">${state.icons.chat}</span> Mesajlaşma: ${target.avatar || state.icons.avatar} ${target.name}`;
+
+  box.innerHTML = '';
+  const myId = state.userEmail || 'me';
+  const msgs = state.messages.filter(m =>
+    (m.from === myId && m.to === target.id) ||
+    (m.from === target.id && m.to === myId) ||
+    (m.to === 'me' && m.from === target.id && myId === 'guest@dilcik.az')
+  );
+
+  if (msgs.length === 0) {
+    box.innerHTML = `<div class="letter-sub" style="text-align:center; margin:auto;">Hələ mesaj yoxdur. İlk mesajı yazın! ✨</div>`;
+    return;
+  }
+
+  msgs.forEach(m => {
+    const mine = m.from === myId || m.from === 'me';
+    const bubble = document.createElement('div');
+    bubble.style.cssText = `
+      max-width: 82%;
+      padding: 7px 11px;
+      border-radius: 12px;
+      font-size: 13px;
+      align-self: ${mine ? 'flex-end' : 'flex-start'};
+      background: ${mine ? 'var(--accent-pink)' : 'var(--bg-card)'};
+      color: ${mine ? '#fff' : 'var(--text-main)'};
+      border: 1px solid var(--border-color);
+    `;
+    bubble.textContent = m.text;
+    box.appendChild(bubble);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+function sendChatMessage() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text || !state.activeChatUserId) return;
+
+  const myId = state.userEmail || 'me';
+  state.messages.push({ id: Date.now(), from: myId, to: state.activeChatUserId, text });
+  input.value = '';
+  saveState(false);
+  renderChatBox();
+
+  setTimeout(() => {
+    state.messages.push({
+      id: Date.now() + 1,
+      from: state.activeChatUserId,
+      to: myId,
+      text: 'Əla! Gəlin birlikdə Koreya dilində danışaq! 화이팅! 🌸'
+    });
+    saveState(false);
+    renderChatBox();
+  }, 1000);
+}
+
+// === PROFİL & ADMIN ===
+function renderProfile() {
+  document.getElementById('profileGreeting').textContent = `Şəxsi Kabinet — ${state.userName}`;
+  document.getElementById('streakStat').textContent = `${state.streak} gün`;
+  document.getElementById('xpStat').textContent = `${state.xp} XP`;
+  document.getElementById('learnedStat').textContent = `${state.words.filter(w => w.status === 'known').length} söz`;
+  document.getElementById('tasksStat').textContent = `${state.tasksDone} tapşırıq`;
+  document.getElementById('userNameInput').value = state.userName;
+  document.getElementById('adminPanelBox').style.display = state.isAdmin ? 'flex' : 'none';
+  document.getElementById('authToggleBtn').textContent = state.isLoggedIn ? `👤 ${state.userEmail}` : 'Google / Mail ilə Giriş';
+
+  const logBox = document.getElementById('activityLogList');
+  logBox.innerHTML = state.activityLog.slice(0, 12).map(line => `<div>• ${line}</div>`).join('');
+
+  const table = document.getElementById('adminUsersTable');
+  if (table) {
+    table.innerHTML = state.users.map(u => `
+      <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--border-color); padding:4px 0;">
+        <span><b>${u.avatar || state.icons.avatar} ${u.name}</b> (${u.email})</span>
+        <span>${state.icons.xpStat} ${u.xp} XP • Son giriş: ${u.lastLogin || 'İndi'}</span>
+      </div>
+    `).join('');
+  }
+  updateCloudStatusUI();
+}
+
+let logoClicks = 0;
+let logoTimer = null;
+
+function handleLogoClick(e) {
+  if (state.isAdmin) {
+    openThemeCustomizer();
+    return;
+  }
+  e.stopPropagation();
+  logoClicks++;
+  clearTimeout(logoTimer);
+  if (logoClicks >= 3) {
+    logoClicks = 0;
+    openAdminPinModal();
+  } else {
+    logoTimer = setTimeout(() => { logoClicks = 0; }, 700);
+  }
+}
+
+function openAdminPinModal() {
+  if (state.isAdmin) {
+    switchMainTab('profile');
+    return;
+  }
+  document.getElementById('adminPinModal').classList.add('open');
+}
+
+function verifyAdminPin() {
+  const pin = document.getElementById('adminPinInput').value.trim();
+  if (pin === '2026' || pin === 'admin') {
+    state.isAdmin = true;
+    state.isLoggedIn = true;
+    if (state.userName === 'Qonaq') {
+      state.userName = 'Admin';
+      state.userEmail = 'admin@dilcate.az';
+    }
+    closeModal('adminPinModal');
+    document.getElementById('adminPinInput').value = '';
+    renderProfile();
+    renderLesson();
+    renderStories();
+    switchMainTab('profile');
+    showToast(' Admin! ');
+  } else {
+    showToast(' Yanlış Admin şifrəsi!');
+  }
+}
+
+function exitAdminMode() {
+  state.isAdmin = false;
+  renderProfile();
+  renderLesson();
+  renderStories();
+  showToast('Admin rejimindən çıxıldı');
+}
+
+function handleAvatarUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    state.avatar = ev.target.result;
+    renderAvatar(state.avatar);
+    saveState(false);
+    showToast('🖼️ Profil şəkli yeniləndi!');
+  };
+  reader.readAsDataURL(file);
+}
+
+const cuteAvatars = ['🐰', '🐱', '🐻', '🦊', '🐼', '🐨', '🌸', '🌙'];
+
+function cycleCuteAvatar() {
+  const next = cuteAvatars[(cuteAvatars.indexOf(state.avatar) + 1) % cuteAvatars.length] || state.icons.avatar;
+  state.avatar = next;
+  renderAvatar(next);
+  saveState(false);
+  showToast(`✨ Yeni avatar: ${next}`);
+}
+
+function renderAvatar(val) {
+  const html = val.startsWith('data:image') ? `<img src="${val}" alt="avatar">` : val;
+  document.getElementById('headerAvatar').innerHTML = html;
+  document.getElementById('profileBigAvatar').innerHTML = html;
+}
+
+function saveProfileName() {
+  const val = document.getElementById('userNameInput').value.trim();
+  if (val) {
+    state.userName = val;
+    saveState(false);
+    renderProfile();
+    renderCommunity();
+    showToast('Adınız yadda saxlanıldı!');
+  }
+}
+
+// === GİRİŞ ===
+function openAuthModal() { document.getElementById('authModal').classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function loginWithGoogle() {
+  state.isLoggedIn = true;
+  state.userName = 'Google Üzvü';
+  state.userEmail = 'member@gmail.com';
+  closeModal('authModal');
+  addXP(10, 'Google ilə giriş edildi');
+  renderProfile();
+  renderCommunity();
+}
+
+function loginWithEmail() {
+  const name = document.getElementById('authName').value.trim() || 'Üzv';
+  const email = document.getElementById('authEmail').value.trim() || 'member@dilcik.az';
+  state.isLoggedIn = true;
+  state.userName = name;
+  state.userEmail = email;
+  closeModal('authModal');
+  addXP(10, 'E-poçt ilə hesaba giriş edildi');
+  renderProfile();
+  renderCommunity();
+}
+
+// === SÖZ / DƏRS / HEKAYƏ ===
+function openAddWordModal() { document.getElementById('addWordModal').classList.add('open'); }
+
+function saveNewWord() {
+  const word = document.getElementById('newWordKo').value.trim();
+  const meaning = document.getElementById('newWordAz').value.trim();
+  const topic = document.getElementById('newWordTopic').value.trim() || 'Mövzu 1';
+  if (!word) return showToast('Söz yazın!');
+
+  state.words.unshift({
+    id: Date.now(),
+    word,
+    meaning: meaning || 'İzahsız',
+    topic,
+    status: 'repeat'
+  });
+  saveState(true);
+  renderDictionary();
+  closeModal('addWordModal');
+  addXP(5, `Lüğətə "${word}" sözü əlavə edildi`);
+}
+
+function openAddLessonModal() {
+  if (!state.isAdmin) return showToast('Yalnız Admin dərs əlavə edə bilər!');
+  editingLessonId = null;
+  document.getElementById('lessonModalHeading').textContent = '📚 Yeni Dərs Əlavə Et (Admin)';
+  document.getElementById('newLessonTitle').value = '';
+  document.getElementById('newLessonDesc').value = '';
+  document.getElementById('newLessonCards').value = '';
+  document.getElementById('addLessonModal').classList.add('open');
+}
+
+function openEditCurrentLessonModal() {
+  if (!state.isAdmin) return;
+  const lesson = state.lessons.find(l => l.id === state.currentLessonId);
+  if (!lesson) return;
+  editingLessonId = lesson.id;
+  document.getElementById('lessonModalHeading').textContent = `✎ Dərsi Redaktə Et: ${lesson.title}`;
+  document.getElementById('newLessonTitle').value = lesson.title;
+  document.getElementById('newLessonDesc').value = lesson.desc;
+  document.getElementById('newLessonCards').value = lesson.cards.join(', ');
+  document.getElementById('addLessonModal').classList.add('open');
+}
+
+function saveNewLesson() {
+  if (!state.isAdmin) return showToast('Yalnız Admin dərs əlavə edə bilər!');
+  const title = document.getElementById('newLessonTitle').value.trim();
+  const desc = document.getElementById('newLessonDesc').value.trim();
+  const cardsRaw = document.getElementById('newLessonCards').value.trim();
+  if (!title) return showToast('Dərsin başlığını yazın!');
+
+  const cards = cardsRaw ? cardsRaw.split(',').map(s => s.trim()).filter(Boolean) : ['A', 'B', 'C'];
+
+  if (editingLessonId) {
+    const idx = state.lessons.findIndex(l => l.id === editingLessonId);
+    if (idx !== -1) {
+      state.lessons[idx] = {
+        ...state.lessons[idx],
+        title,
+        desc: desc || 'Yenilənmiş dərs.',
+        cards,
+        updatedInUi: true
+      };
+      showToast(`✎ "${title}" dərsi redaktə edildi!`);
+      editingLessonId = null;
+    }
+  } else {
+    const newLesson = {
+      id: 'lesson_' + Date.now(),
+      title,
+      desc: desc || 'Yeni əlavə edilmiş dərs.',
+      cards,
+      updatedInUi: true
+    };
+    state.lessons.push(newLesson);
+    state.currentLessonId = newLesson.id;
+    addXP(15, `Yeni dərs yaradıldı: ${title}`);
+  }
+
+  saveState(true);
+  renderSidebar('lessons');
+  renderLesson();
+  closeModal('addLessonModal');
+}
+
+function deleteCurrentLesson() {
+  if (!state.isAdmin) return;
+  if (state.lessons.length <= 1) return showToast('Ən azı 1 dərs qalmalıdır!');
+  const lesson = state.lessons.find(l => l.id === state.currentLessonId);
+  if (!lesson) return;
+
+  if (!state.deletedLessonIds.includes(lesson.id)) {
+    state.deletedLessonIds.push(lesson.id);
+  }
+  state.lessons = state.lessons.filter(l => l.id !== state.currentLessonId);
+  state.currentLessonId = state.lessons[0].id;
+
+  saveState(true);
+  renderSidebar('lessons');
+  renderLesson();
+  showToast(`🗑️ "${lesson.title}" dərsi silindi!`);
+}
+
+function openAddStoryModal() {
+  if (!state.isAdmin) return showToast('Yalnız Admin hekayə əlavə edə bilər!');
+  document.getElementById('addStoryModal').classList.add('open');
+}
+
+function saveNewStory() {
+  const title = document.getElementById('newStoryTitle').value.trim() || 'Yeni Hekayə';
+  const content = document.getElementById('newStoryContent').value.trim() || 'Hekayə mətni...';
+  const newStory = { id: Date.now(), title, content };
+  state.stories.push(newStory);
+  state.currentStoryId = newStory.id;
+  saveState(true);
+  renderSidebar('stories');
+  renderStories();
+  closeModal('addStoryModal');
+  addXP(10, `Yeni hekayə əlavə edildi: ${title}`);
+}
+
+// === TEMA, LOQO VƏ EMOJİ ===
+function toggleTheme() {
+  state.theme = state.theme === 'day' ? 'dark' : 'day';
+  document.body.classList.toggle('dark-mode', state.theme === 'dark');
+  document.getElementById('themeToggleBtn').textContent = state.theme === 'day' ? '☀️' : '🌙';
+
+  if (state.theme === 'dark') {
+    document.documentElement.style.setProperty('--bg-main', state.customNightBg || '#13203f');
+  } else {
+    document.documentElement.style.setProperty('--bg-main', state.customDayBg || '#ffeaf4');
+  }
+
+  applyLogoForTheme(); // LOQO DƏYİŞİR!
+  saveState(false);
+  showToast(state.theme === 'day' ? '🌸 Gündüz rejimi (Gündüz loqosu)' : '🌙 Gecə rejimi (Gecə loqosu)');
+}
+
+function openThemeCustomizer() {
+  if (!state.isAdmin) return showToast('Bu panel yalnız Admin üçündür!');
+  document.getElementById('customSiteTitle').value = state.siteTitle || 'dilcik';
+  document.getElementById('customDayBg').value = state.customDayBg || '#ffeaf4';
+  document.getElementById('customNightBg').value = state.customNightBg || '#13203f';
+  document.getElementById('logoDayPath').value = state.logoDayPath || 'logo-day.png';
+  document.getElementById('logoNightPath').value = state.logoNightPath || 'logo-night.png';
+
+  Object.keys(baseIcons).forEach(k => {
+    const inp = document.getElementById('emoji_' + k);
+    if (inp) inp.value = state.icons[k] || baseIcons[k];
+  });
+
+  document.getElementById('themeModal').classList.add('open');
+}
+
+function handleThemeLogoUpload(e, mode) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    if (mode === 'day') state.logoDayData = ev.target.result;
+    else state.logoNightData = ev.target.result;
+    applyLogoForTheme();
+    saveState(true);
+    showToast(mode === 'day' ? '☀️ Gündüz loqosu yükləndi!' : '🌙 Gecə loqosu yükləndi!');
+  };
+  reader.readAsDataURL(file);
+}
+
+function applyCustomTheme() {
+  const title = document.getElementById('customSiteTitle').value.trim() || 'dilcik';
+  const dayBg = document.getElementById('customDayBg').value;
+  const nightBg = document.getElementById('customNightBg').value;
+  const dayPath = document.getElementById('logoDayPath').value.trim() || 'logo-day.png';
+  const nightPath = document.getElementById('logoNightPath').value.trim() || 'logo-night.png';
+
+  state.siteTitle = title;
+  state.customDayBg = dayBg;
+  state.customNightBg = nightBg;
+  state.logoDayPath = dayPath;
+  state.logoNightPath = nightPath;
+
+  // Emojiləri oxu
+  Object.keys(baseIcons).forEach(k => {
+    const inp = document.getElementById('emoji_' + k);
+    if (inp && inp.value.trim()) {
+      state.icons[k] = inp.value.trim();
+    }
+  });
+
+  document.getElementById('siteTitleText').textContent = state.siteTitle;
+  if (state.theme === 'dark') {
+    document.documentElement.style.setProperty('--bg-main', nightBg);
+  } else {
+    document.documentElement.style.setProperty('--bg-main', dayBg);
+  }
+
+  applyIcons();
+  applyLogoForTheme();
+  renderProfile();
+  renderLesson();
+  renderCommunity();
+  saveState(true);
+
+  closeModal('themeModal');
+  showToast('🎨 Loqo, rənglər və emojilər yadda saxlanıldı!');
+}
+
+// === SƏS SİNTEZİ ===
+function speakText(text) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'ko-KR';
+  utter.rate = 0.9;
+  window.speechSynthesis.speak(utter);
+}
+
+// Başlat
+initApp();
