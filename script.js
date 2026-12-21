@@ -1,4 +1,4 @@
-let CLOUD_SYNC_URL = localStorage.getItem('dilcik_cloud_url') || (typeof CLOUD_SYNC_URL_DEFAULT !== 'undefined' ? CLOUD_SYNC_URL_DEFAULT : '');
+let CLOUD_SYNC_URL = localStorage.getItem('dilcate_cloud_url') || (typeof CLOUD_SYNC_URL_DEFAULT !== 'undefined' ? CLOUD_SYNC_URL_DEFAULT : '');
 
 const baseIcons = (typeof siteThemeConfig !== 'undefined' && siteThemeConfig.icons)
   ? { ...siteThemeConfig.icons }
@@ -9,7 +9,7 @@ let state = {
   isLoggedIn: false,
   isAdmin: false,
   userName: 'Qonaq',
-  userEmail: 'guest@dilcik.az',
+  userEmail: 'guest@dilcate.az',
   xp: 40,
   streak: 1,
   tasksDone: 0,
@@ -19,18 +19,18 @@ let state = {
   logoDayPath: (typeof siteThemeConfig !== 'undefined' ? siteThemeConfig.logoDayFile : 'logo-day.png'),
   logoNightPath: (typeof siteThemeConfig !== 'undefined' ? siteThemeConfig.logoNightFile : 'logo-night.png'),
   icons: { ...baseIcons },
-  siteTitle: 'dilcik',
+  siteTitle: 'dilcate',
   customDayBg: '#ffeaf4',
   customNightBg: '#13203f',
   lastLoginDate: new Date().toDateString(),
   activityLog: [],
   lessons: [],
-  deletedLessonIds: JSON.parse(localStorage.getItem('dilcik_deleted_lessons')) || [],
-  words: JSON.parse(localStorage.getItem('dilcik_words')) || defaultWords,
+  deletedLessonIds: JSON.parse(localStorage.getItem('dilcate_deleted_lessons')) || [],
+  words: JSON.parse(localStorage.getItem('dilcate_words')) || defaultWords,
   stories: [],
-  users: JSON.parse(localStorage.getItem('dilcik_users')) || defaultUsers,
-  friends: JSON.parse(localStorage.getItem('dilcik_friends')) || ['u1'],
-  messages: JSON.parse(localStorage.getItem('dilcik_messages')) || defaultMessages,
+  users: JSON.parse(localStorage.getItem('dilcate_users')) || defaultUsers,
+  friends: JSON.parse(localStorage.getItem('dilcate_friends')) || ['u1'],
+  messages: JSON.parse(localStorage.getItem('dilcate_messages')) || defaultMessages,
   currentLessonId: 'elifba',
   currentStoryId: null,
   dictMode: 'grid',
@@ -82,12 +82,12 @@ function buildMergedLessons(staticLessons, savedLessons, deletedIds) {
 }
 
 function mergeStaticLessons() {
-  const saved = JSON.parse(localStorage.getItem('dilcik_lessons')) || [];
+  const saved = JSON.parse(localStorage.getItem('dilcate_lessons')) || [];
   state.lessons = buildMergedLessons(defaultLessons, saved, state.deletedLessonIds);
 }
 
 function mergeStaticStories() {
-  const saved = JSON.parse(localStorage.getItem('dilcik_stories')) || [];
+  const saved = JSON.parse(localStorage.getItem('dilcate_stories')) || [];
   const valid = saved.filter(s =>
     s && s.title && String(s.title).trim().toLowerCase() !== 'b' &&
     s.content && String(s.content).trim() !== 'b' && String(s.content).trim() !== ''
@@ -140,7 +140,7 @@ function applyIcons() {
 }
 
 function initApp() {
-  const saved = JSON.parse(localStorage.getItem('dilcik_user'));
+  const saved = JSON.parse(localStorage.getItem('dilcate_user'));
   if (saved) {
     state = {
       ...state,
@@ -220,14 +220,14 @@ function syncCurrentUserToDirectory() {
 
 function saveState(syncCloud = true) {
   syncCurrentUserToDirectory();
-  localStorage.setItem('dilcik_user', JSON.stringify(state));
-  localStorage.setItem('dilcik_lessons', JSON.stringify(state.lessons));
-  localStorage.setItem('dilcik_deleted_lessons', JSON.stringify(state.deletedLessonIds));
-  localStorage.setItem('dilcik_words', JSON.stringify(state.words));
-  localStorage.setItem('dilcik_stories', JSON.stringify(state.stories));
-  localStorage.setItem('dilcik_users', JSON.stringify(state.users));
-  localStorage.setItem('dilcik_friends', JSON.stringify(state.friends));
-  localStorage.setItem('dilcik_messages', JSON.stringify(state.messages));
+  localStorage.setItem('dilcate_user', JSON.stringify(state));
+  localStorage.setItem('dilcate_lessons', JSON.stringify(state.lessons));
+  localStorage.setItem('dilcate_deleted_lessons', JSON.stringify(state.deletedLessonIds));
+  localStorage.setItem('dilcate_words', JSON.stringify(state.words));
+  localStorage.setItem('dilcate_stories', JSON.stringify(state.stories));
+  localStorage.setItem('dilcate_users', JSON.stringify(state.users));
+  localStorage.setItem('dilcate_friends', JSON.stringify(state.friends));
+  localStorage.setItem('dilcate_messages', JSON.stringify(state.messages));
 
   if (syncCloud) {
     broadcastLocalSync();
@@ -277,7 +277,7 @@ async function syncToCloud() {
       const loc = res.headers.get('Location') || res.headers.get('location');
       if (loc) {
         CLOUD_SYNC_URL = loc;
-        localStorage.setItem('dilcik_cloud_url', CLOUD_SYNC_URL);
+        localStorage.setItem('dilcate_cloud_url', CLOUD_SYNC_URL);
         updateCloudStatusUI();
       }
     }
@@ -287,7 +287,7 @@ async function syncToCloud() {
 }
 
 async function fetchFromCloud() {
-  const url = CLOUD_SYNC_URL || localStorage.getItem('dilcik_cloud_url');
+  const url = CLOUD_SYNC_URL || localStorage.getItem('dilcate_cloud_url');
   updateCloudStatusUI();
   if (!url) return;
   try {
@@ -330,10 +330,10 @@ function applyRemoteData(data) {
     state.currentLessonId = state.lessons[0]?.id || 'elifba';
   }
 
-  localStorage.setItem('dilcik_lessons', JSON.stringify(state.lessons));
-  localStorage.setItem('dilcik_deleted_lessons', JSON.stringify(state.deletedLessonIds));
-  localStorage.setItem('dilcik_words', JSON.stringify(state.words));
-  localStorage.setItem('dilcik_stories', JSON.stringify(state.stories));
+  localStorage.setItem('dilcate_lessons', JSON.stringify(state.lessons));
+  localStorage.setItem('dilcate_deleted_lessons', JSON.stringify(state.deletedLessonIds));
+  localStorage.setItem('dilcate_words', JSON.stringify(state.words));
+  localStorage.setItem('dilcate_stories', JSON.stringify(state.stories));
 
   renderSidebar('lessons');
   renderLesson();
@@ -357,7 +357,7 @@ function broadcastLocalSync() {
   };
   if ('BroadcastChannel' in window) {
     try {
-      const bc = new BroadcastChannel('dilcik_sync');
+      const bc = new BroadcastChannel('dilcate_sync');
       bc.postMessage({ type: 'SYNC', payload });
       bc.close();
     } catch (e) {}
@@ -366,7 +366,7 @@ function broadcastLocalSync() {
 
 function setupLiveSync() {
   if ('BroadcastChannel' in window) {
-    const bc = new BroadcastChannel('dilcik_sync');
+    const bc = new BroadcastChannel('dilcate_sync');
     bc.onmessage = ev => {
       if (ev.data && ev.data.type === 'SYNC') {
         applyRemoteData(ev.data.payload);
@@ -375,9 +375,9 @@ function setupLiveSync() {
     };
   }
   window.addEventListener('storage', e => {
-    if (e.key === 'dilcik_lessons' || e.key === 'dilcik_words' || e.key === 'dilcik_stories') {
+    if (e.key === 'dilcate_lessons' || e.key === 'dilcate_words' || e.key === 'dilcate_stories') {
       mergeStaticLessons();
-      state.words = JSON.parse(localStorage.getItem('dilcik_words')) || state.words;
+      state.words = JSON.parse(localStorage.getItem('dilcate_words')) || state.words;
       mergeStaticStories();
       renderSidebar('lessons');
       renderLesson();
@@ -891,7 +891,7 @@ function renderChatBox() {
   const msgs = state.messages.filter(m =>
     (m.from === myId && m.to === target.id) ||
     (m.from === target.id && m.to === myId) ||
-    (m.to === 'me' && m.from === target.id && myId === 'guest@dilcik.az')
+    (m.to === 'me' && m.from === target.id && myId === 'guest@dilcate.az')
   );
 
   if (msgs.length === 0) {
@@ -1079,7 +1079,7 @@ function loginWithGoogle() {
 
 function loginWithEmail() {
   const name = document.getElementById('authName').value.trim() || 'Üzv';
-  const email = document.getElementById('authEmail').value.trim() || 'member@dilcik.az';
+  const email = document.getElementById('authEmail').value.trim() || 'member@dilcate.az';
   state.isLoggedIn = true;
   state.userName = name;
   state.userEmail = email;
@@ -1229,7 +1229,7 @@ function toggleTheme() {
 
 function openThemeCustomizer() {
   if (!state.isAdmin) return showToast('Bu panel yalnız Admin üçündür!');
-  document.getElementById('customSiteTitle').value = state.siteTitle || 'dilcik';
+  document.getElementById('customSiteTitle').value = state.siteTitle || 'dilcate';
   document.getElementById('customDayBg').value = state.customDayBg || '#ffeaf4';
   document.getElementById('customNightBg').value = state.customNightBg || '#13203f';
   document.getElementById('logoDayPath').value = state.logoDayPath || 'logo-day.png';
@@ -1258,7 +1258,7 @@ function handleThemeLogoUpload(e, mode) {
 }
 
 function applyCustomTheme() {
-  const title = document.getElementById('customSiteTitle').value.trim() || 'dilcik';
+  const title = document.getElementById('customSiteTitle').value.trim() || 'dilcate';
   const dayBg = document.getElementById('customDayBg').value;
   const nightBg = document.getElementById('customNightBg').value;
   const dayPath = document.getElementById('logoDayPath').value.trim() || 'logo-day.png';

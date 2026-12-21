@@ -89,9 +89,9 @@ const storyGlossary = {
 };
 
 const defaultUsers = [
-  { id: 'u1', name: 'Aysel 🌸', email: 'aysel@dilcik.az', xp: 240, streak: 5, avatar: '🌸', lastLogin: 'Bugün 10:15' },
-  { id: 'u2', name: 'Murad 🐻', email: 'murad@dilcik.az', xp: 185, streak: 3, avatar: '🐻', lastLogin: 'Bugün 09:40' },
-  { id: 'u3', name: 'Leyla 🐱', email: 'leyla@dilcik.az', xp: 120, streak: 2, avatar: '🐱', lastLogin: 'Dünən 21:30' }
+  { id: 'u1', name: 'Aysel 🌸', email: 'aysel@dilcate.az', xp: 240, streak: 5, avatar: '🌸', lastLogin: 'Bugün 10:15' },
+  { id: 'u2', name: 'Murad 🐻', email: 'murad@dilcate.az', xp: 185, streak: 3, avatar: '🐻', lastLogin: 'Bugün 09:40' },
+  { id: 'u3', name: 'Leyla 🐱', email: 'leyla@dilcate.az', xp: 120, streak: 2, avatar: '🐱', lastLogin: 'Dünən 21:30' }
 ];
 
 const defaultMessages = [
