@@ -17,7 +17,7 @@ const EMAILJS_CONFIG = {
 };
 
 const ADMIN_AVATAR = '🦝';
-const GUEST_AVATAR = '🐰';
+const GUEST_AVATAR = '👤';
 
 const baseIcons = (typeof siteThemeConfig !== 'undefined' && siteThemeConfig.icons)
   ? { ...siteThemeConfig.icons }
@@ -29,15 +29,18 @@ let state = {
   isAdmin: false,
   emailVerified: false,
   userUid: null,
-  userName: 'Qonaq',
-  userEmail: 'guest@dilcate.az',
-  xp: 40,
+  // Qeydiyyat məlumatları
+  firstName: '',
+  lastName: '',
+  birthDate: '',
+  nickname: '',
+  userName: 'Qeydiyyatsız',
+  userEmail: '',
+  xp: 0,
   streak: 1,
   tasksDone: 0,
   avatar: GUEST_AVATAR,
   _prevAvatar: GUEST_AVATAR,
-  mascotStyle: 0,
-  mascotCustomImg: '',
   logoDayData: '',
   logoNightData: '',
   logoDayPath: (typeof siteThemeConfig !== 'undefined' ? siteThemeConfig.logoDayFile : 'logo-day.png'),
@@ -52,7 +55,7 @@ let state = {
   deletedLessonIds: JSON.parse(localStorage.getItem('dilcate_deleted_lessons')) || [],
   words: JSON.parse(localStorage.getItem('dilcate_words')) || defaultWords,
   stories: [],
-  users: JSON.parse(localStorage.getItem('dilcate_users')) || defaultUsers,
+  users: JSON.parse(localStorage.getItem('dilcate_users')) || [],
   friends: JSON.parse(localStorage.getItem('dilcate_friends')) || [],
   messages: JSON.parse(localStorage.getItem('dilcate_messages')) || [],
   sharedImages: JSON.parse(localStorage.getItem('dilcate_shared_images')) || [],
@@ -118,6 +121,14 @@ async function initFirebase() {
   }
 }
 
+function getDisplayNameFromState() {
+  if (state.nickname) return state.nickname;
+  const full = `${state.firstName || ''} ${state.lastName || ''}`.trim();
+  if (full) return full;
+  if (state.userEmail) return state.userEmail.split('@')[0];
+  return 'İstifadəçi';
+}
+
 async function handleFirebaseUser(user) {
   if (!user) {
     state.isLoggedIn = false;
@@ -131,7 +142,6 @@ async function handleFirebaseUser(user) {
   state.isLoggedIn = true;
   state.userUid = user.uid;
   state.userEmail = user.email || '';
-  state.userName = user.displayName || (user.email ? user.email.split('@')[0] : 'İstifadəçi');
 
   let appEmailVerified = false;
 
@@ -142,12 +152,24 @@ async function handleFirebaseUser(user) {
     const nowStr = 'Bugün ' + new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
 
     if (!snap.exists()) {
+      const googleName = user.displayName || '';
+      const parts = googleName.split(' ');
+      state.firstName = parts[0] || '';
+      state.lastName = parts.slice(1).join(' ') || '';
+      state.nickname = googleName || (user.email ? user.email.split('@')[0] : 'İstifadəçi');
+      state.birthDate = '';
+      state.userName = state.nickname;
+
       const newDoc = {
         uid: user.uid,
-        name: state.userName,
+        firstName: state.firstName,
+        lastName: state.lastName,
+        birthDate: state.birthDate,
+        nickname: state.nickname,
+        name: state.nickname,
         email: state.userEmail,
         avatar: user.photoURL || GUEST_AVATAR,
-        xp: state.xp || 40,
+        xp: state.xp || 0,
         streak: state.streak || 1,
         tasksDone: 0,
         lastLoginDate: today,
@@ -161,6 +183,11 @@ async function handleFirebaseUser(user) {
       state.avatar = newDoc.avatar;
     } else {
       const d = snap.data();
+      state.firstName = d.firstName || '';
+      state.lastName = d.lastName || '';
+      state.birthDate = d.birthDate || '';
+      state.nickname = d.nickname || d.name || (user.email ? user.email.split('@')[0] : 'İstifadəçi');
+      state.userName = state.nickname;
       state.xp = d.xp ?? state.xp;
       state.streak = d.streak ?? state.streak;
       state.tasksDone = d.tasksDone ?? state.tasksDone;
@@ -206,7 +233,7 @@ async function handleFirebaseUser(user) {
     setAuthMsg('📧 E-poçtunuzu təsdiqləyin. Linkə klikləyin və ya kodu daxil edin.', '#b45309');
   } else {
     closeModal('authModal');
-    showToast(`👋 Xoş gəldiniz, ${state.userName}!`);
+    showToast(`👋 Xoş gəldiniz, ${state.nickname || state.userName}!`);
   }
 }
 
@@ -471,95 +498,6 @@ function applyIcons() {
   });
 }
 
-// ================= MASKOT =================
-const MASCOT_TIPS = [
-  "안녕 (Annyeong) — Salam! Hər gün 5 dəqiqə təkrar etsən, Koreya dilini tez öyrənərsən 🐱",
-  "ㅎ + ㅏ + ㄴ = 한! Hangul hecaları blok şəklində yazılır 🎀",
-  "감사합니다 (Gamsahamnida) — Təşəkkür edirəm! ✨",
-  "사랑해요 (Saranghaeyo) — Səni sevirəm! 💖",
-  "Unutma: səhər 3 dərs, axşam 3 kart təkrarı = 100% yaddaş 🧠⭐"
-];
-
-function initMascot() {
-  applyMascotVisual();
-}
-
-function applyMascotVisual() {
-  const box = document.getElementById('mascotAvatar');
-  if (!box) return;
-  if (state.mascotCustomImg) {
-    box.innerHTML = `<img src="${state.mascotCustomImg}" alt="Mascot">`;
-  }
-}
-
-function clickMascot() {
-  const bubble = document.getElementById('mascotBubble');
-  const text = document.getElementById('mascotBubbleText');
-  if (!bubble || !text) return;
-  const tip = MASCOT_TIPS[Math.floor(Math.random() * MASCOT_TIPS.length)];
-  text.textContent = tip;
-  bubble.classList.add('show');
-  speakText(tip.split('—')[0]);
-  clearTimeout(window._mascotTimer);
-  window._mascotTimer = setTimeout(() => bubble.classList.remove('show'), 4500);
-}
-
-function resetMascot() {
-  state.mascotCustomImg = '';
-  renderMascotDefaultSvg();
-  saveState(false);
-  showToast('🐱 Chibi qız maskotu qaytarıldı!');
-}
-
-function renderMascotDefaultSvg() {
-  const box = document.getElementById('mascotAvatar');
-  if (!box) return;
-  box.innerHTML = `
-    <svg viewBox="0 0 140 140" width="100%" height="100%">
-      <defs>
-        <linearGradient id="mHair" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#ffbe55"/>
-          <stop offset="100%" stop-color="#ff8a5c"/>
-        </linearGradient>
-      </defs>
-      <circle cx="70" cy="70" r="68" fill="#ffeaf4"/>
-      <path d="M28 62 C14 84 22 112 38 114 C34 94 34 78 36 62 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2"/>
-      <path d="M112 62 C126 84 118 112 102 114 C106 94 106 78 104 62 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2"/>
-      <path d="M42 130 C48 108 92 108 98 130 Z" fill="#fff8fc" stroke="#7a4b56" stroke-width="2.2"/>
-      <path d="M60 118 Q70 128 80 118" fill="none" stroke="#d95b86" stroke-width="2"/>
-      <polygon points="44,46 48,14 68,36" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
-      <polygon points="96,46 92,14 72,36" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
-      <polygon points="49,40 51,22 63,34" fill="#ffb8d0"/>
-      <polygon points="91,40 89,22 77,34" fill="#ffb8d0"/>
-      <circle cx="70" cy="68" r="32" fill="#ffe6d5" stroke="#7a4b56" stroke-width="2.2"/>
-      <path d="M38 64 C40 34 58 28 70 28 C82 28 100 34 102 64 C94 50 84 44 70 44 C56 44 46 50 38 64 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
-      <g transform="translate(88,34) rotate(18)">
-        <polygon points="0,0 14,-9 12,7" fill="#e85884" stroke="#7a4b56" stroke-width="1.6"/>
-        <polygon points="0,0 -13,-8 -11,7" fill="#e85884" stroke="#7a4b56" stroke-width="1.6"/>
-        <circle cx="0" cy="0" r="4" fill="#ffd6e8" stroke="#7a4b56" stroke-width="1.4"/>
-      </g>
-      <ellipse cx="57" cy="70" rx="5.5" ry="7" fill="#3a222c"/>
-      <ellipse cx="83" cy="70" rx="5.5" ry="7" fill="#3a222c"/>
-      <circle cx="55" cy="67" r="2.2" fill="#fff"/>
-      <circle cx="81" cy="67" r="2.2" fill="#fff"/>
-      <ellipse cx="47" cy="79" rx="5" ry="2.8" fill="#ff9ebb" opacity="0.75"/>
-      <ellipse cx="93" cy="79" rx="5" ry="2.8" fill="#ff9ebb" opacity="0.75"/>
-      <path d="M65 79 Q70 85 75 79" fill="none" stroke="#7a4b56" stroke-width="2.2" stroke-linecap="round"/>
-    </svg>
-  `;
-}
-
-function handleMascotUpload(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  compressImageFile(file, 240, dataUrl => {
-    state.mascotCustomImg = dataUrl;
-    applyMascotVisual();
-    saveState(false);
-    showToast('🖼️ Maskot şəkli yükləndi!');
-  });
-}
-
 // ================= ALT FOOTER =================
 function openFooterPanel(name) {
   state.footerPanel = name;
@@ -578,8 +516,7 @@ function renderFooterPanel() {
     box.innerHTML = `
       <div class="footer-section-title">🎀 Haqqında — dilcate</div>
       <div class="footer-text">
-        <b>dilcate</b> Koreya dilini (한글) əyləncəli, cici və 3D çevrilən kartlarla öyrənmək üçün platformadır.
-        Burada əlifba, lüğət, hekayələr, testlər, XP yarışması, dostluq, mesajlaşma və şəkil paylaşımı var.
+        <b>dilcate</b> Koreya dilini (한글) əyləncəli və 3D çevrilən kartlarla öyrənmək üçün platformadır.
       </div>
       <div class="footer-badges">
         <span class="footer-badge">🇰🇷 Hangul & TOPIK</span>
@@ -595,12 +532,12 @@ function renderFooterPanel() {
         <div class="contact-card">
           <b>📧 E-poçt</b>
           <span>koreanlang@github.io</span>
-          <button class="btn-soft" onclick="copyContactText('koreanlang@github.io')">📋 Kopyala</button>
+          <button class="btn-soft" onclick="copyTextSafe('koreanlang@github.io', 'E-poçt')">📋 Kopyala</button>
         </div>
         <div class="contact-card">
           <b>🐙 GitHub</b>
           <span>github.com/koreanlang/Korean-language-learn</span>
-          <button class="btn-soft" onclick="copyContactText('https://github.com/koreanlang/Korean-language-learn')">📋 Kopyala</button>
+          <button class="btn-soft" onclick="copyTextSafe('https://github.com/koreanlang/Korean-language-learn', 'GitHub')">📋 Kopyala</button>
         </div>
       </div>
     `;
@@ -614,7 +551,7 @@ function renderFooterPanel() {
       </div>
     `;
   } else if (panel === 'projects') {
-    const onlineUsers = state.users.length || 1;
+    const onlineUsers = state.users.length || 0;
     const knownWords = state.words.filter(w => w.status === 'known').length;
     const now = new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
     box.innerHTML = `
@@ -649,7 +586,7 @@ function addGuestbookEntry() {
   const textInput = document.getElementById('guestbookText');
   const text = textInput ? textInput.value.trim() : '';
   if (!text) return showToast('Mesaj yazın!');
-  const name = (nameInput && nameInput.value.trim()) || state.userName || 'Qonaq';
+  const name = (nameInput && nameInput.value.trim()) || state.nickname || state.firstName || 'Qonaq';
 
   const entry = {
     id: 'gb_' + Date.now(),
@@ -660,27 +597,23 @@ function addGuestbookEntry() {
   if (state.guestbook.length > 30) state.guestbook = state.guestbook.slice(0, 30);
   saveState(true);
   renderFooterPanel();
-  addXP(3, 'Qonaq dəftərinə qeyd yazıldı');
-}
-
-function copyContactText(text) {
-  copyTextSafe(text, 'Əlaqə');
 }
 
 // ================= BAŞLATMA =================
 function initApp() {
   const savedLessonsCheck = JSON.parse(localStorage.getItem('dilcate_lessons') || '[]');
   const hasOldA = savedLessonsCheck.some(l => Array.isArray(l.cards) && l.cards.some(c => String(c).trim() === 'A'));
-  if (hasOldA || localStorage.getItem('dilcate_migrated_v6') !== 'yes') {
+  if (hasOldA || localStorage.getItem('dilcate_migrated_v7') !== 'yes') {
     localStorage.removeItem('dilcate_lessons');
     localStorage.removeItem('dilcate_deleted_lessons');
-    localStorage.setItem('dilcate_migrated_v6', 'yes');
+    localStorage.setItem('dilcate_migrated_v7', 'yes');
   }
 
   const saved = JSON.parse(localStorage.getItem('dilcate_user'));
   if (saved) {
     state = {
-      ...state, ...saved, isAdmin: false, isLoggedIn: false, userUid: null,
+      ...state, ...saved,
+      isAdmin: false, isLoggedIn: false, userUid: null,
       icons: { ...baseIcons, ...(saved.icons || {}) }
     };
   }
@@ -692,7 +625,6 @@ function initApp() {
   mergeStaticStories();
   initWordTooltip();
   initMagicDust();
-  initMascot();
   initFirebase();
 
   if (state.avatar && state.avatar.startsWith('data:image')) renderAvatar(state.avatar);
@@ -726,21 +658,7 @@ function initApp() {
   });
 }
 
-function syncCurrentUserToDirectory() {
-  if (state.userUid) return;
-  const nowStr = 'Bugün ' + new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
-  const existing = state.users.find(u => u.email === state.userEmail);
-  if (existing) {
-    existing.name = state.userName;
-    existing.xp = state.xp;
-    existing.streak = state.streak;
-    existing.avatar = state.avatar;
-    existing.lastLogin = nowStr;
-  }
-}
-
 function saveState(syncCloud = true) {
-  syncCurrentUserToDirectory();
   const safeToSave = {
     ...state, isAdmin: false, isLoggedIn: false, userUid: null,
     avatar: (!state.isAdmin && state.avatar === ADMIN_AVATAR) ? GUEST_AVATAR : state.avatar
@@ -860,7 +778,6 @@ const defaultLessons = ${JSON.stringify(state.lessons, null, 2)};
 const defaultWords = ${JSON.stringify(state.words, null, 2)};
 const defaultStories = ${JSON.stringify(state.stories, null, 2)};
 const storyGlossary = ${JSON.stringify(typeof storyGlossary !== 'undefined' ? storyGlossary : {}, null, 2)};
-const defaultUsers = ${JSON.stringify(state.users, null, 2)};
 `;
 }
 
@@ -952,6 +869,10 @@ function showToast(msg) {
 }
 
 function addXP(amount, reason) {
+  if (!state.isLoggedIn) {
+    showToast('⚠️ XP qazanmaq üçün qeydiyyatdan keçin!');
+    return;
+  }
   state.xp += amount;
   state.tasksDone += 1;
   const now = new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
@@ -977,6 +898,7 @@ function updateHeaderXP() {
 // ================= AVATAR =================
 function handleHeaderAvatarClick(e) {
   e.stopPropagation();
+  if (!state.isLoggedIn) { openAuthModal(); return; }
   if (state.isAdmin) { switchMainTab('profile'); return; }
   avatarClickCount++;
   clearTimeout(avatarClickTimer);
@@ -1419,7 +1341,7 @@ function renderGallery() {
   const grid = document.getElementById('galleryGrid');
   if (!grid) return;
   if (!state.sharedImages.length) {
-    grid.innerHTML = `<div class="letter-sub" style="grid-column:1/-1; text-align:center;">Hələ şəkil yoxdur. İlk şəkli paylaş! 🐱🎀</div>`;
+    grid.innerHTML = `<div class="letter-sub" style="grid-column:1/-1; text-align:center;">Hələ şəkil yoxdur. İlk şəkli paylaş! 🎀</div>`;
     return;
   }
   grid.innerHTML = '';
@@ -1451,7 +1373,7 @@ function uploadGalleryImage() {
       id: 'img_' + Date.now(),
       dataUrl,
       caption: captionInput.value.trim() || 'Cici şəkil 🎀',
-      author: state.userName || 'Üzv'
+      author: state.nickname || getDisplayNameFromState() || 'Üzv'
     };
     state.sharedImages.unshift(newItem);
     if (state.sharedImages.length > 20) state.sharedImages = state.sharedImages.slice(0, 20);
@@ -1461,15 +1383,6 @@ function uploadGalleryImage() {
     renderGallery();
     addXP(5, 'Yeni şəkil paylaşıldı');
   });
-}
-
-function useGalleryAsMascot(imgId) {
-  const img = state.sharedImages.find(i => i.id === imgId);
-  if (!img) return;
-  state.mascotCustomImg = img.dataUrl;
-  applyMascotVisual();
-  saveState(false);
-  showToast('🐱 Şəkil maskot edildi!');
 }
 
 function useGalleryAsAvatar(imgId) {
@@ -1487,8 +1400,11 @@ function renderCommunity() {
     board.innerHTML = '';
     const sorted = [...state.users].sort((a, b) => (b.xp || 0) - (a.xp || 0));
     const medals = ['🥇', '🥈', '🥉'];
+    if (sorted.length === 0) {
+      board.innerHTML = `<div class="letter-sub" style="text-align:center;">Hələ qeydiyyatlı istifadəçi yoxdur ✨</div>`;
+    }
     sorted.slice(0, 50).forEach((u, idx) => {
-      const isMe = (state.userUid && u.id === state.userUid) || (u.email && u.email === state.userEmail && state.userEmail !== 'guest@dilcate.az');
+      const isMe = (state.userUid && u.id === state.userUid);
       const row = document.createElement('div');
       row.className = 'dict-word-card';
       row.innerHTML = `
@@ -1496,8 +1412,8 @@ function renderCommunity() {
           <span style="font-size:20px; font-weight:700;">${medals[idx] || (idx + 1) + '.'}</span>
           <div class="avatar-btn" style="width:36px; height:36px; font-size:16px;">${u.avatar || state.icons.avatar}</div>
           <div>
-            <div class="dict-word-title">${u.name || 'Üzv'} ${isMe ? '(Siz)' : ''}</div>
-            <div class="letter-sub">${state.icons.streak} ${u.streak || 1} gün • ${u.lastLogin || 'İndi'}</div>
+            <div class="dict-word-title">${escapeHtml(u.nickname || u.name || 'Üzv')} ${isMe ? '(Siz)' : ''}</div>
+            <div class="letter-sub">${state.icons.streak} ${u.streak || 1} gün • ${escapeHtml(u.email || '')}</div>
           </div>
         </div>
         <div style="font-weight:700; color:var(--accent-pink); font-size:15px;">${state.icons.xpStat} ${u.xp || 0} XP</div>
@@ -1509,15 +1425,18 @@ function renderCommunity() {
   const usersList = document.getElementById('usersFriendList');
   if (usersList) {
     usersList.innerHTML = '';
+    if (!state.isLoggedIn) {
+      usersList.innerHTML = `<div class="letter-sub" style="text-align:center;">Dost əlavə etmək üçün qeydiyyatdan keçin ✨</div>`;
+    }
     state.users.forEach(u => {
-      const isMe = (state.userUid && u.id === state.userUid) || (u.email && u.email === state.userEmail && state.userEmail !== 'guest@dilcate.az');
+      const isMe = (state.userUid && u.id === state.userUid);
       if (isMe) return;
       const isFriend = state.friends.includes(u.id);
       const div = document.createElement('div');
       div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:var(--bg-main); padding:8px 10px; border-radius:10px; border:1px solid var(--border-color);';
       div.innerHTML = `
         <div>
-          <b>${u.avatar || state.icons.avatar} ${u.name || 'Üzv'}</b>
+          <b>${u.avatar || state.icons.avatar} ${escapeHtml(u.nickname || u.name || 'Üzv')}</b>
           <div class="letter-sub">${state.icons.xpStat} ${u.xp || 0} XP</div>
         </div>
         <div style="display:flex; gap:6px;">
@@ -1536,6 +1455,7 @@ function renderCommunity() {
 }
 
 function toggleFriend(userId) {
+  if (!state.isLoggedIn) return showToast('Əvvəlcə qeydiyyatdan keçin');
   if (state.friends.includes(userId)) {
     state.friends = state.friends.filter(id => id !== userId);
     showToast('Dostluqdan çıxarıldı');
@@ -1580,7 +1500,7 @@ function renderChatBox(liveMsgs) {
     box.innerHTML = `<div class="letter-sub" style="text-align:center; margin:auto;">İstifadəçi seçin</div>`;
     return;
   }
-  title.innerHTML = `<span data-emoji="chat">${state.icons.chat}</span> Mesajlaşma: ${target.avatar || state.icons.avatar} ${target.name || 'Üzv'}`;
+  title.innerHTML = `<span data-emoji="chat">${state.icons.chat}</span> Mesajlaşma: ${target.avatar || state.icons.avatar} ${escapeHtml(target.nickname || target.name || 'Üzv')}`;
   box.innerHTML = '';
 
   const msgs = liveMsgs || state.messages.filter(m =>
@@ -1619,24 +1539,36 @@ async function sendChatMessage() {
     try {
       await f.addDoc(f.collection(f.db, 'chats', roomId, 'messages'), {
         from: state.userUid, to: state.activeChatUserId,
-        fromName: state.userName, text, createdAt: f.serverTimestamp()
+        fromName: state.nickname || state.userName, text, createdAt: f.serverTimestamp()
       });
     } catch (e) {
-      showToast('❌ Mesaj göndərilmədi (Google girişi lazımdır)');
+      showToast('❌ Mesaj göndərilmədi (hesaba giriş lazımdır)');
     }
   } else {
-    showToast('💬 Real mesaj üçün hesaba giriş edin');
+    showToast('💬 Mesaj üçün hesaba giriş edin');
   }
 }
 
 // ================= PROFİL & ADMIN =================
 function renderProfile() {
-  document.getElementById('profileGreeting').textContent = `Şəxsi Kabinet · 내 정보 — ${state.userName}`;
+  document.getElementById('profileGreeting').textContent =
+    state.isLoggedIn
+      ? `Şəxsi Kabinet · 내 정보 — ${state.nickname || getDisplayNameFromState()}`
+      : 'Şəxsi Kabinet · 내 정보';
+
   document.getElementById('streakStat').textContent = `${state.streak} gün`;
   document.getElementById('xpStat').textContent = `${state.xp} XP`;
   document.getElementById('learnedStat').textContent = `${state.words.filter(w => w.status === 'known').length} söz`;
   document.getElementById('tasksStat').textContent = `${state.tasksDone} tapşırıq`;
-  document.getElementById('userNameInput').value = state.userName;
+
+  const guestNotice = document.getElementById('guestNotice');
+  if (guestNotice) guestNotice.style.display = state.isLoggedIn ? 'none' : 'block';
+
+  document.getElementById('profFirstName').value = state.firstName || '';
+  document.getElementById('profLastName').value = state.lastName || '';
+  document.getElementById('profBirthDate').value = state.birthDate || '';
+  document.getElementById('profNickname').value = state.nickname || '';
+  document.getElementById('profEmail').value = state.userEmail || '';
 
   const authBtn = document.getElementById('authToggleBtn');
   if (authBtn) {
@@ -1644,7 +1576,7 @@ function renderProfile() {
       authBtn.textContent = `🚪 Çıxış (${state.userEmail})`;
       authBtn.onclick = logoutGoogle;
     } else {
-      authBtn.textContent = 'Giriş / Qeydiyyat';
+      authBtn.textContent = 'Qeydiyyat / Giriş';
       authBtn.onclick = openAuthModal;
     }
   }
@@ -1656,7 +1588,7 @@ function renderProfile() {
   if (table) {
     table.innerHTML = state.users.map(u => `
       <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--border-color); padding:4px 0;">
-        <span><b>${u.avatar || state.icons.avatar} ${u.name || 'Üzv'}</b> (${u.email || ''})</span>
+        <span><b>${u.avatar || state.icons.avatar} ${escapeHtml(u.nickname || u.name || 'Üzv')}</b> (${escapeHtml(u.email || '')})</span>
         <span>${state.icons.xpStat} ${u.xp || 0} XP</span>
       </div>
     `).join('');
@@ -1688,10 +1620,6 @@ function verifyAdminPin() {
     document.body.classList.add('admin-mode');
     state._prevAvatar = state.avatar;
     state.avatar = ADMIN_AVATAR;
-    if (state.userName === 'Qonaq') {
-      state.userName = 'Admin 🦝';
-      state.userEmail = 'admin@dilcate.az';
-    }
     closeModal('adminPinModal');
     document.getElementById('adminPinInput').value = '';
     renderAvatar(ADMIN_AVATAR);
@@ -1731,8 +1659,8 @@ function handleAvatarUpload(e) {
 
 function cycleCuteAvatar() {
   const list = state.isAdmin
-    ? [ADMIN_AVATAR, '🐰', '🐱', '🐻', '🦊', '🐼', '🐨', '🌸', '🌙']
-    : ['🐰', '🐱', '🐻', '🦊', '🐼', '🐨', '🌸', '🌙'];
+    ? [ADMIN_AVATAR, '👤', '🐰', '🐱', '🐻', '🦊', '🐼', '🐨', '🌸', '🌙']
+    : ['👤', '🐰', '🐱', '🐻', '🦊', '🐼', '🐨', '🌸', '🌙'];
   const cur = list.indexOf(state.avatar);
   const next = list[(cur + 1) % list.length] || GUEST_AVATAR;
   state.avatar = next;
@@ -1748,16 +1676,42 @@ function renderAvatar(val) {
   document.getElementById('profileBigAvatar').innerHTML = html;
 }
 
-function saveProfileName() {
-  const val = document.getElementById('userNameInput').value.trim();
-  if (val) {
-    state.userName = val;
-    if (fb && state.userUid) fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { name: val }).catch(console.warn);
-    saveState(false);
-    renderProfile();
-    renderCommunity();
-    showToast('Adınız yadda saxlanıldı!');
+async function saveProfileDetails() {
+  const fn = document.getElementById('profFirstName').value.trim();
+  const ln = document.getElementById('profLastName').value.trim();
+  const bd = document.getElementById('profBirthDate').value;
+  const nick = document.getElementById('profNickname').value.trim();
+  const em = document.getElementById('profEmail').value.trim();
+
+  if (!fn || !ln || !bd || !nick || !em) {
+    return showToast('⚠️ Ad, Soyad, Təvəllüd, Ləqəb və Gmail boş ola bilməz!');
   }
+
+  state.firstName = fn;
+  state.lastName = ln;
+  state.birthDate = bd;
+  state.nickname = nick;
+  state.userName = nick;
+  state.userEmail = em;
+
+  if (fb && state.userUid) {
+    try {
+      await fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), {
+        firstName: fn,
+        lastName: ln,
+        birthDate: bd,
+        nickname: nick,
+        name: nick,
+        email: em
+      });
+    } catch (e) {
+      console.warn(e);
+    }
+  }
+  saveState(false);
+  renderProfile();
+  renderCommunity();
+  showToast('✅ Şəxsi məlumatlar yadda saxlanıldı!');
 }
 
 // ================= GİRİŞ / QEYDİYYAT =================
@@ -1816,9 +1770,14 @@ async function logoutGoogle() {
   state.isLoggedIn = false;
   state.userUid = null;
   state.emailVerified = false;
-  state.userEmail = 'guest@dilcate.az';
-  state.userName = 'Qonaq';
+  state.userEmail = '';
+  state.firstName = '';
+  state.lastName = '';
+  state.birthDate = '';
+  state.nickname = '';
+  state.userName = 'Qeydiyyatsız';
   state.avatar = GUEST_AVATAR;
+  state.xp = 0;
   renderAvatar(state.avatar);
   renderProfile();
   renderCommunity();
@@ -1830,13 +1789,19 @@ async function registerWithEmail() {
   const f = await fbReady;
   if (!f) return setAuthMsg('❌ Firebase yüklənmədi', '#dc2626');
 
-  const name = document.getElementById('regName').value.trim();
+  const firstName = document.getElementById('regFirstName').value.trim();
+  const lastName = document.getElementById('regLastName').value.trim();
+  const birthDate = document.getElementById('regBirthDate').value;
+  const nickname = document.getElementById('regNickname').value.trim();
   const email = document.getElementById('regEmail').value.trim();
   const pass = document.getElementById('regPassword').value;
   const pass2 = document.getElementById('regPassword2').value;
 
-  if (!name) return setAuthMsg('Adınızı yazın', '#dc2626');
-  if (!email) return setAuthMsg('E-poçt yazın', '#dc2626');
+  if (!firstName) return setAuthMsg('Adınızı yazın', '#dc2626');
+  if (!lastName) return setAuthMsg('Soyadınızı yazın', '#dc2626');
+  if (!birthDate) return setAuthMsg('Təvəllüd tarixini seçin', '#dc2626');
+  if (!nickname) return setAuthMsg('Ləqəb yazın', '#dc2626');
+  if (!email) return setAuthMsg('Gmail / E-poçt yazın', '#dc2626');
   if (pass.length < 6) return setAuthMsg('Şifrə ən azı 6 simvol olmalıdır', '#dc2626');
   if (pass !== pass2) return setAuthMsg('Şifrələr uyğun deyil', '#dc2626');
 
@@ -1845,25 +1810,44 @@ async function registerWithEmail() {
     const cred = await f.createUserWithEmailAndPassword(f.auth, email, pass);
     const user = cred.user;
 
-    await f.updateProfile(user, { displayName: name });
-    state.userName = name;
+    await f.updateProfile(user, { displayName: nickname });
+
+    state.firstName = firstName;
+    state.lastName = lastName;
+    state.birthDate = birthDate;
+    state.nickname = nickname;
+    state.userName = nickname;
     state.userEmail = email;
 
-    await f.sendEmailVerification(user);
-    await generateAndSendEmailCode(user.uid, email, name);
-
-    await f.updateDoc(f.doc(f.db, 'users', user.uid), {
-      name,
+    await f.setDoc(f.doc(f.db, 'users', user.uid), {
+      uid: user.uid,
+      firstName,
+      lastName,
+      birthDate,
+      nickname,
+      name: nickname,
       email,
-      emailCodeVerified: false
-    }).catch(() => {});
+      avatar: GUEST_AVATAR,
+      xp: 0,
+      streak: 1,
+      tasksDone: 0,
+      lastLoginDate: new Date().toDateString(),
+      lastLogin: 'İndi',
+      friends: [],
+      answeredTestIds: [],
+      emailCodeVerified: false,
+      createdAt: f.serverTimestamp()
+    }, { merge: true }).catch(() => {});
+
+    await f.sendEmailVerification(user);
+    await generateAndSendEmailCode(user.uid, email, nickname);
 
     showVerifyPanel(email);
     setAuthMsg('✅ Qeydiyyat alındı! E-poçtunuzu təsdiqləyin.', '#16a34a');
   } catch (err) {
     console.error(err);
     if (err.code === 'auth/email-already-in-use') setAuthMsg('❌ Bu e-poçt artıq qeydiyyatdadır', '#dc2626');
-    else if (err.code === 'auth/invalid-email') setAuthMsg('❌ E-poçt formatı yanlışdır', '#dc2626');
+    else if (err.code === 'auth/invalid-email') setAuthMsg('❌ Gmail / E-poçt formatı yanlışdır', '#dc2626');
     else if (err.code === 'auth/weak-password') setAuthMsg('❌ Şifrə çox zəifdir', '#dc2626');
     else setAuthMsg('❌ Xəta: ' + (err.code || err.message), '#dc2626');
   }
@@ -1875,7 +1859,7 @@ async function loginWithEmailPassword() {
 
   const email = document.getElementById('loginEmail').value.trim();
   const pass = document.getElementById('loginPassword').value;
-  if (!email || !pass) return setAuthMsg('E-poçt və şifrəni yazın', '#dc2626');
+  if (!email || !pass) return setAuthMsg('Gmail və şifrəni yazın', '#dc2626');
 
   try {
     setAuthMsg('⏳ Giriş edilir...', '#7d4b5d');
@@ -1908,7 +1892,7 @@ async function sendPasswordReset() {
   const f = await fbReady;
   if (!f) return setAuthMsg('❌ Firebase yüklənmədi', '#dc2626');
   const email = document.getElementById('resetEmail').value.trim();
-  if (!email) return setAuthMsg('E-poçt yazın', '#dc2626');
+  if (!email) return setAuthMsg('Gmail yazın', '#dc2626');
   try {
     await f.sendPasswordResetEmail(f.auth, email);
     setAuthMsg('✅ Şifrə bərpası linki e-poçtunuza göndərildi.', '#16a34a');
@@ -1925,7 +1909,7 @@ async function resendVerificationEmail() {
   if (!user) return setAuthMsg('Əvvəlcə giriş edin', '#dc2626');
   try {
     await f.sendEmailVerification(user);
-    await generateAndSendEmailCode(user.uid, user.email, state.userName);
+    await generateAndSendEmailCode(user.uid, user.email, state.nickname || state.firstName);
     setAuthMsg('📨 Təsdiq linki və kod yenidən göndərildi.', '#16a34a');
   } catch (err) {
     setAuthMsg('❌ Göndərilmədi: ' + (err.code || err.message), '#dc2626');
@@ -1978,7 +1962,6 @@ async function generateAndSendEmailCode(uid, email, name) {
         { to_email: email, to_name: name, verification_code: code, app_name: 'dilcate' },
         EMAILJS_CONFIG.publicKey
       );
-      console.log('6 rəqəmli kod e-poçtla göndərildi:', email);
     } catch (err) {
       console.warn('EmailJS göndərmə xətası:', err);
     }
