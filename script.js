@@ -63,7 +63,6 @@ let state = {
 };
 
 let editingLessonId = null;
-let editingLessonImageData = '';
 let activeWordEl = null;
 let avatarClickCount = 0;
 let avatarClickTimer = null;
@@ -86,12 +85,7 @@ async function initFirebase() {
     const db = getFirestore(app);
     const provider = new GoogleAuthProvider();
 
-    fb = {
-      app, auth, db, provider,
-      signInWithPopup, onAuthStateChanged, signOut,
-      doc, getDoc, setDoc, updateDoc, collection, addDoc,
-      onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove
-    };
+    fb = { app, auth, db, provider, signInWithPopup, onAuthStateChanged, signOut, doc, getDoc, setDoc, updateDoc, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove };
     fbReadyResolve(fb);
 
     onAuthStateChanged(auth, handleFirebaseUser);
@@ -197,6 +191,42 @@ function listenUsers() {
   });
 }
 
+// ================= KOPYALAMA KÖMƏKÇİSİ =================
+function copyTextSafe(text, label) {
+  const str = String(text || '');
+  if (!str) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(str).then(() => {
+      showToast(`📋 Kopyalandı: ${label || str.slice(0, 30)}`);
+    }).catch(() => fallbackCopy(str, label));
+  } else {
+    fallbackCopy(str, label);
+  }
+}
+
+function fallbackCopy(str, label) {
+  const ta = document.createElement('textarea');
+  ta.value = str;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    showToast(`📋 Kopyalandı: ${label || str.slice(0, 30)}`);
+  } catch (e) {
+    showToast('❌ Kopyalanmadı');
+  }
+  ta.remove();
+}
+
+function copyLessonInfo() {
+  const lesson = state.lessons.find(l => l.id === state.currentLessonId) || state.lessons[0];
+  if (!lesson) return;
+  const text = `${lesson.title} (${lesson.koTitle || ''})\n${lesson.desc}\n\n${lesson.cards.join(', ')}`;
+  copyTextSafe(text, lesson.title);
+}
+
 // ================= SEHRLİ TOZ =================
 let dustParticles = [];
 let dustCtx = null;
@@ -254,14 +284,14 @@ function animateDust() {
     }
     dustCtx.lineWidth = 18 + layer * 6;
     dustCtx.strokeStyle = isDark
-      ? `rgba(120, 180, 255, ${0.035 + layer * 0.012})`
-      : `rgba(255, 235, 248, ${0.08 + layer * 0.015})`;
-    dustCtx.shadowColor = isDark ? 'rgba(100,170,255,0.22)' : 'rgba(255,255,255,0.35)';
+      ? `rgba(160, 130, 255, ${0.05 + layer * 0.015})`
+      : `rgba(220, 180, 255, ${0.09 + layer * 0.015})`;
+    dustCtx.shadowColor = isDark ? 'rgba(192,132,252,0.28)' : 'rgba(220,190,255,0.4)';
     dustCtx.shadowBlur = 14;
     dustCtx.stroke();
   }
 
-  const baseRgb = isDark ? '200, 228, 255' : '255, 250, 255';
+  const baseRgb = isDark ? '210, 200, 255' : '255, 245, 255';
   dustParticles.forEach(p => {
     p.phase += p.speed;
     p.x += p.vx + Math.sin(p.phase) * p.waveAmp * 0.3;
@@ -274,7 +304,7 @@ function animateDust() {
     dustCtx.beginPath();
     dustCtx.fillStyle = `rgba(${baseRgb}, ${twinkle.toFixed(2)})`;
     dustCtx.shadowColor = isDark
-      ? `rgba(160,210,255,${(twinkle * 0.6).toFixed(2)})`
+      ? `rgba(192,132,252,${(twinkle * 0.7).toFixed(2)})`
       : `rgba(255,255,255,${(twinkle * 0.65).toFixed(2)})`;
     dustCtx.shadowBlur = p.star ? 7 : 4;
 
@@ -404,8 +434,6 @@ const MASCOT_TIPS = [
 ];
 
 function initMascot() {
-  const el = document.getElementById('mascotBubbleText');
-  if (el) el.textContent = MASCOT_TIPS[0];
   applyMascotVisual();
 }
 
@@ -429,27 +457,55 @@ function clickMascot() {
   window._mascotTimer = setTimeout(() => bubble.classList.remove('show'), 4500);
 }
 
-function cycleMascotStyle() {
-  state.mascotStyle = (state.mascotStyle + 1) % 3;
+function resetMascot() {
   state.mascotCustomImg = '';
-  const box = document.getElementById('mascotAvatar');
-  if (box) {
-    if (state.mascotStyle === 0) {
-      box.innerHTML = `<svg viewBox="0 0 120 120" width="92" height="92"><circle cx="60" cy="60" r="40" fill="#ffe0d1" stroke="#8c4a62" stroke-width="2"/><polygon points="32,42 42,16 56,36" fill="#ffb347" stroke="#8c4a62" stroke-width="2"/><polygon points="88,42 78,16 64,36" fill="#ffb347" stroke="#8c4a62" stroke-width="2"/><circle cx="46" cy="58" r="4.5" fill="#4a2533"/><circle cx="74" cy="58" r="4.5" fill="#4a2533"/><path d="M55 68 Q60 74 65 68" fill="none" stroke="#8c4a62" stroke-width="2"/></svg>`;
-    } else if (state.mascotStyle === 1) {
-      box.innerHTML = `<span style="font-size:48px;">🐱🎀</span>`;
-    } else {
-      box.innerHTML = `<span style="font-size:48px;">😻✨</span>`;
-    }
-  }
+  renderMascotDefaultSvg();
   saveState(false);
-  showToast('🐱 Maskot dəyişdirildi!');
+  showToast('🐱 Chibi qız maskotu qaytarıldı!');
+}
+
+function renderMascotDefaultSvg() {
+  const box = document.getElementById('mascotAvatar');
+  if (!box) return;
+  box.innerHTML = `
+    <svg viewBox="0 0 140 140" width="100%" height="100%">
+      <defs>
+        <linearGradient id="mHair" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ffbe55"/>
+          <stop offset="100%" stop-color="#ff8a5c"/>
+        </linearGradient>
+      </defs>
+      <circle cx="70" cy="70" r="68" fill="#ffeaf4"/>
+      <path d="M28 62 C14 84 22 112 38 114 C34 94 34 78 36 62 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2"/>
+      <path d="M112 62 C126 84 118 112 102 114 C106 94 106 78 104 62 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2"/>
+      <path d="M42 130 C48 108 92 108 98 130 Z" fill="#fff8fc" stroke="#7a4b56" stroke-width="2.2"/>
+      <path d="M60 118 Q70 128 80 118" fill="none" stroke="#d95b86" stroke-width="2"/>
+      <polygon points="44,46 48,14 68,36" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="96,46 92,14 72,36" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="49,40 51,22 63,34" fill="#ffb8d0"/>
+      <polygon points="91,40 89,22 77,34" fill="#ffb8d0"/>
+      <circle cx="70" cy="68" r="32" fill="#ffe6d5" stroke="#7a4b56" stroke-width="2.2"/>
+      <path d="M38 64 C40 34 58 28 70 28 C82 28 100 34 102 64 C94 50 84 44 70 44 C56 44 46 50 38 64 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
+      <g transform="translate(88,34) rotate(18)">
+        <polygon points="0,0 14,-9 12,7" fill="#e85884" stroke="#7a4b56" stroke-width="1.6"/>
+        <polygon points="0,0 -13,-8 -11,7" fill="#e85884" stroke="#7a4b56" stroke-width="1.6"/>
+        <circle cx="0" cy="0" r="4" fill="#ffd6e8" stroke="#7a4b56" stroke-width="1.4"/>
+      </g>
+      <ellipse cx="57" cy="70" rx="5.5" ry="7" fill="#3a222c"/>
+      <ellipse cx="83" cy="70" rx="5.5" ry="7" fill="#3a222c"/>
+      <circle cx="55" cy="67" r="2.2" fill="#fff"/>
+      <circle cx="81" cy="67" r="2.2" fill="#fff"/>
+      <ellipse cx="47" cy="79" rx="5" ry="2.8" fill="#ff9ebb" opacity="0.75"/>
+      <ellipse cx="93" cy="79" rx="5" ry="2.8" fill="#ff9ebb" opacity="0.75"/>
+      <path d="M65 79 Q70 85 75 79" fill="none" stroke="#7a4b56" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>
+  `;
 }
 
 function handleMascotUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
-  compressImageFile(file, 220, dataUrl => {
+  compressImageFile(file, 240, dataUrl => {
     state.mascotCustomImg = dataUrl;
     applyMascotVisual();
     saveState(false);
@@ -457,7 +513,7 @@ function handleMascotUpload(e) {
   });
 }
 
-// ================= ALT FOOTER PANELLƏRİ =================
+// ================= ALT FOOTER =================
 function openFooterPanel(name) {
   state.footerPanel = name;
   document.querySelectorAll('.star-item').forEach(li => {
@@ -475,11 +531,11 @@ function renderFooterPanel() {
     box.innerHTML = `
       <div class="footer-section-title">🎀 Haqqında — dilcate</div>
       <div class="footer-text">
-        <b>dilcate</b> Koreya dilini (Hangul) əyləncəli, cici və 3D çevrilən kartlarla öyrənmək üçün hazırlanmış platformadır.
-        Burada əlifba, lüğət, hekayələr, testlər, XP yarışması, dostluq, mesajlaşma və şəkil paylaşımı mövcuddur.
+        <b>dilcate</b> Koreya dilini (한글) əyləncəli, cici və 3D çevrilən kartlarla öyrənmək üçün platformadır.
+        Burada əlifba, lüğət, hekayələr, testlər, XP yarışması, dostluq, mesajlaşma və şəkil paylaşımı var.
       </div>
       <div class="footer-badges">
-        <span class="footer-badge">🇰🇷 Hangul & TOPIK hazırlığı</span>
+        <span class="footer-badge">🇰🇷 Hangul & TOPIK</span>
         <span class="footer-badge">🎀 Kawaii dizayn</span>
         <span class="footer-badge">☁️ Firebase sinxron</span>
         <span class="footer-badge">✨ 3D Flip Kartlar</span>
@@ -488,7 +544,6 @@ function renderFooterPanel() {
   } else if (panel === 'contact') {
     box.innerHTML = `
       <div class="footer-section-title">✦ Əlaqə</div>
-      <div class="footer-text">Sual, təklif və ya əməkdaşlıq üçün bizimlə əlaqə saxlayın:</div>
       <div class="contact-grid">
         <div class="contact-card">
           <b>📧 E-poçt</b>
@@ -498,39 +553,17 @@ function renderFooterPanel() {
         <div class="contact-card">
           <b>🐙 GitHub</b>
           <span>github.com/koreanlang/Korean-language-learn</span>
-          <button class="btn-soft" onclick="copyContactText('https://github.com/koreanlang/Korean-language-learn')">📋 Linki Kopyala</button>
-        </div>
-        <div class="contact-card">
-          <b>🎀 Instagram / Sosial</b>
-          <span>@dilcate.az</span>
-          <button class="btn-soft" onclick="copyContactText('@dilcate.az')">📋 Kopyala</button>
+          <button class="btn-soft" onclick="copyContactText('https://github.com/koreanlang/Korean-language-learn')">📋 Kopyala</button>
         </div>
       </div>
     `;
   } else if (panel === 'links') {
     box.innerHTML = `
-      <div class="footer-section-title">✦ Faydalı Koreya Dili Linkləri</div>
+      <div class="footer-section-title">✦ Faydalı Linklər</div>
       <div class="links-grid">
-        <div class="link-card">
-          <b>📚 TOPIK Rəsmi</b>
-          <span>topik.go.kr — Koreya dili imtahanı</span>
-          <a href="https://www.topik.go.kr" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a>
-        </div>
-        <div class="link-card">
-          <b>🔤 Naver Lüğət</b>
-          <span>dict.naver.com — Koreyaca izahlı lüğət</span>
-          <a href="https://dict.naver.com" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a>
-        </div>
-        <div class="link-card">
-          <b>🤖 Papago Tərcümə</b>
-          <span>papago.naver.com — AI tərcüməçi</span>
-          <a href="https://papago.naver.com" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a>
-        </div>
-        <div class="link-card">
-          <b>🎓 HowToStudyKorean</b>
-          <span>howtostudykorean.com — dərslər</span>
-          <a href="https://www.howtostudykorean.com" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a>
-        </div>
+        <div class="link-card"><b>📚 TOPIK</b><span>topik.go.kr</span><a href="https://www.topik.go.kr" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a></div>
+        <div class="link-card"><b>🔤 Naver Lüğət</b><span>dict.naver.com</span><a href="https://dict.naver.com" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a></div>
+        <div class="link-card"><b>🤖 Papago</b><span>papago.naver.com</span><a href="https://papago.naver.com" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a></div>
       </div>
     `;
   } else if (panel === 'projects') {
@@ -540,27 +573,9 @@ function renderFooterPanel() {
     box.innerHTML = `
       <div class="footer-section-title">★ Layihələr & Live Status</div>
       <div class="links-grid">
-        <div class="link-card">
-          <b>📡 Live Status</b>
-          <span>Sayt aktivdir • Vaxt: ${now}</span>
-          <span class="letter-sub">Qeydiyyatlı istifadəçi: ${onlineUsers}</span>
-        </div>
-        <div class="link-card">
-          <b>📖 Öyrənilən sözlər</b>
-          <span>${knownWords} / ${state.words.length} söz mənimsənilib</span>
-          <span class="letter-sub">Ümumi dərs: ${state.lessons.length}</span>
-        </div>
-        <div class="link-card">
-          <b>🌤️ Seul / Bakı Hava & Studiya</b>
-          <span>Seul: 18°C ☁️ • Bakı: 22°C ☀️</span>
-          <span class="letter-sub">Hər gün 10 dəqiqə oxu! 🎀</span>
-        </div>
-        <div class="link-card">
-          <b>🚀 Layihələr</b>
-          <span>• dilcate PWA (Android APK hazır)</span>
-          <span>• 3D Kart & Rəf sistemi</span>
-          <span>• Mochi Maskot & Şəkil Qalereyası</span>
-        </div>
+        <div class="link-card"><b>📡 Live Status</b><span>Vaxt: ${now}</span><span class="letter-sub">İstifadəçi: ${onlineUsers}</span></div>
+        <div class="link-card"><b>📖 Sözlər</b><span>${knownWords} / ${state.words.length} mənimsənilib</span><span class="letter-sub">Dərslər: ${state.lessons.length}</span></div>
+        <div class="link-card"><b>🚀 Layihələr</b><span>• dilcate PWA</span><span>• 3D Kart & Lilac Rəf</span></div>
       </div>
     `;
   } else if (panel === 'guestbook') {
@@ -570,10 +585,8 @@ function renderFooterPanel() {
         ${escapeHtml(g.text || '')}
       </div>
     `).join('');
-
     box.innerHTML = `
       <div class="footer-section-title">✦ Qonaq Dəftəri</div>
-      <div class="footer-text">Sayt haqqında ürək sözlərinizi yazın! 🎀</div>
       <div class="guestbook-form">
         <input type="text" id="guestbookName" placeholder="Adınız" style="max-width:160px;">
         <input type="text" id="guestbookText" placeholder="Mesajınız..." style="flex:1; min-width:160px;">
@@ -593,8 +606,7 @@ function addGuestbookEntry() {
 
   const entry = {
     id: 'gb_' + Date.now(),
-    name,
-    text,
+    name, text,
     time: new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' })
   };
   state.guestbook.unshift(entry);
@@ -605,13 +617,19 @@ function addGuestbookEntry() {
 }
 
 function copyContactText(text) {
-  navigator.clipboard.writeText(text).then(() => {
-    showToast('📋 Kopyalandı: ' + text);
-  }).catch(() => showToast('Kopyalanmadı'));
+  copyTextSafe(text, 'Əlaqə');
 }
 
 // ================= BAŞLATMA =================
 function initApp() {
+  const savedLessonsCheck = JSON.parse(localStorage.getItem('dilcate_lessons') || '[]');
+  const hasOldA = savedLessonsCheck.some(l => Array.isArray(l.cards) && l.cards.some(c => String(c).trim() === 'A'));
+  if (hasOldA || localStorage.getItem('dilcate_migrated_v6') !== 'yes') {
+    localStorage.removeItem('dilcate_lessons');
+    localStorage.removeItem('dilcate_deleted_lessons');
+    localStorage.setItem('dilcate_migrated_v6', 'yes');
+  }
+
   const saved = JSON.parse(localStorage.getItem('dilcate_user'));
   if (saved) {
     state = {
@@ -728,7 +746,7 @@ async function syncToCloud() {
 
 function manualCloudSync() {
   if (!state.isAdmin) return;
-  syncToCloud().then(() => showToast('☁️ Bütün dəyişikliklər Firestore-a yazıldı!'));
+  syncToCloud().then(() => showToast('☁️ Dəyişikliklər Firestore-a yazıldı!'));
 }
 
 function applyRemoteData(data) {
@@ -878,7 +896,7 @@ function hideWordTooltip() {
   activeWordEl = null;
 }
 
-// ================= KÖMƏKÇİ UI =================
+// ================= UI KÖMƏKÇİ =================
 function showToast(msg) {
   const t = document.getElementById('toastBox');
   t.textContent = msg;
@@ -960,13 +978,13 @@ function switchMainTab(tab) {
     sidebar.style.display = 'flex';
     document.getElementById('workspaceGrid').style.gridTemplateColumns = '240px 1fr';
     if (tab === 'lessons') {
-      document.getElementById('sidebarTitle').textContent = 'Dərslər';
+      document.getElementById('sidebarTitle').textContent = 'Dərslər · 수업';
       renderSidebar('lessons');
     } else if (tab === 'dictionary') {
-      document.getElementById('sidebarTitle').textContent = 'Mövzular';
+      document.getElementById('sidebarTitle').textContent = 'Mövzular · 주제';
       renderSidebar('dictionary');
     } else if (tab === 'stories') {
-      document.getElementById('sidebarTitle').textContent = 'Hekayələr';
+      document.getElementById('sidebarTitle').textContent = 'Hekayələr · 이야기';
       renderSidebar('stories');
       renderStories();
     }
@@ -982,7 +1000,7 @@ function renderSidebar(mode = 'lessons') {
     state.lessons.forEach(l => {
       const btn = document.createElement('button');
       btn.className = 'side-item' + (l.id === state.currentLessonId ? ' active' : '');
-      btn.textContent = (l.icon ? l.icon + ' ' : '') + l.title;
+      btn.textContent = `${l.icon ? l.icon + ' ' : ''}${l.title}${l.koTitle ? ' · ' + l.koTitle : ''}`;
       btn.onclick = () => {
         state.currentLessonId = l.id;
         renderSidebar('lessons');
@@ -1036,6 +1054,7 @@ function renderLessonShelf() {
     card.innerHTML = `
       ${l.image ? `<img class="shelf-img" src="${l.image}" alt="">` : `<div class="shelf-icon">${l.icon || '📚'}</div>`}
       <div class="shelf-title">${escapeHtml(l.title)}</div>
+      <div class="shelf-ko">${escapeHtml(l.koTitle || '')}</div>
     `;
     card.onclick = () => {
       state.currentLessonId = l.id;
@@ -1052,7 +1071,8 @@ function renderLesson() {
   if (!lesson) return;
 
   renderLessonShelf();
-  document.getElementById('lessonTitlePill').textContent = lesson.title;
+  const pillText = lesson.koTitle ? `${lesson.title} · ${lesson.koTitle}` : lesson.title;
+  document.getElementById('lessonTitlePill').textContent = pillText;
   document.getElementById('lessonDescription').textContent = lesson.desc;
 
   const grid = document.getElementById('lessonGrid');
@@ -1066,6 +1086,7 @@ function renderLesson() {
     const scene = document.createElement('div');
     scene.className = 'mini-flip-scene';
     scene.innerHTML = `
+      <button class="mini-copy-btn" title="Kopyala">📋</button>
       <div class="mini-flip-card">
         <div class="mini-flip-face mini-flip-front">
           <span>${escapeHtml(front)}</span>
@@ -1077,6 +1098,11 @@ function renderLesson() {
         </div>
       </div>
     `;
+    const copyBtn = scene.querySelector('.mini-copy-btn');
+    copyBtn.onclick = (e) => {
+      e.stopPropagation();
+      copyTextSafe(front + (back && back !== 'Səsləndir 🔊' ? ' — ' + back : ''), front);
+    };
     scene.onclick = () => {
       scene.classList.toggle('flipped');
       speakText(front);
@@ -1086,7 +1112,7 @@ function renderLesson() {
   });
 
   const ind = document.getElementById('lessonPageIndicator');
-  if (ind) ind.textContent = `${lesson.title} · ${(idx !== -1 ? idx : 0) + 1} / ${state.lessons.length}`;
+  if (ind) ind.textContent = `${lesson.title} · ${lesson.koTitle || ''} ${(idx !== -1 ? idx : 0) + 1} / ${state.lessons.length}`;
 }
 
 function flipLesson(direction) {
@@ -1113,6 +1139,46 @@ function setDictFilter(filter, btnEl) {
   document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
   btnEl.classList.add('active');
   renderDictionary();
+  renderFlashcard();
+}
+
+function markWordFromList(wordId, status) {
+  const w = state.words.find(x => x.id === wordId);
+  if (!w) return;
+  w.status = status;
+  saveState(true);
+
+  const filtered = state.words.filter(x => state.dictFilter === 'all' ? true : x.status === state.dictFilter);
+  const curIdxInFiltered = filtered.findIndex(x => x.id === wordId);
+
+  if (status === 'known') {
+    addXP(5, `"${w.word}" sözü öyrənildi`);
+  } else {
+    showToast(`🔁 "${w.word}" təkrar siyahısına salındı`);
+  }
+
+  // Avtomatik növbəti sözə keç
+  if (state.words.length > 1) {
+    const curIdxAll = state.words.findIndex(x => x.id === wordId);
+    state.flashcardIndex = (curIdxAll + 1) % state.words.length;
+  }
+
+  renderDictionary();
+  renderFlashcard();
+
+  // Növbəti söz kartını avtomatik çevir
+  setTimeout(() => {
+    const nextWord = state.words[state.flashcardIndex];
+    if (nextWord) {
+      const scenes = document.querySelectorAll('.dict-word-flip-scene');
+      scenes.forEach(sc => {
+        if (sc.dataset.wordId == nextWord.id) {
+          sc.classList.add('flipped');
+          sc.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+    }
+  }, 120);
 }
 
 function renderDictionary() {
@@ -1123,28 +1189,36 @@ function renderDictionary() {
   filtered.forEach(w => {
     const scene = document.createElement('div');
     scene.className = 'dict-word-flip-scene';
+    scene.dataset.wordId = w.id;
     scene.innerHTML = `
+      <button class="mini-copy-btn" title="Sözü kopyala">📋</button>
       <div class="dict-word-flip-card">
         <div class="dict-word-face front">
           <div class="dict-word-left">
             <div class="dict-word-title">🎀 ${escapeHtml(w.word)}</div>
-            <div class="letter-sub">${escapeHtml(w.topic || 'Mövzu 1')} • 🔄 Çevirmək üçün kliklə</div>
+            <div class="letter-sub">${escapeHtml(w.topic || 'Mövzu 1')} • 🔄 Çevir</div>
           </div>
           <div class="sound-wave"><span></span><span></span><span></span><span></span><span></span></div>
         </div>
         <div class="dict-word-face back">
-          <div class="dict-word-left">
+          <div class="dict-word-left" style="align-items:center; text-align:center;">
             <div class="dict-word-title">${escapeHtml(w.meaning)}</div>
             <div class="letter-sub">${w.status === 'known' ? '✅ Öyrənildi' : '🔁 Təkrar'}</div>
           </div>
-          <div style="font-size:20px;">💖</div>
+          <div class="dict-word-actions">
+            <button class="dict-action-btn known" onclick="event.stopPropagation(); markWordFromList(${w.id}, 'known')">✅ Öyrəndim</button>
+            <button class="dict-action-btn repeat" onclick="event.stopPropagation(); markWordFromList(${w.id}, 'repeat')">🔁 Təkrar</button>
+          </div>
         </div>
       </div>
     `;
+    scene.querySelector('.mini-copy-btn').onclick = (e) => {
+      e.stopPropagation();
+      copyTextSafe(`${w.word} — ${w.meaning}`, w.word);
+    };
     scene.onclick = () => {
       scene.classList.toggle('flipped');
       speakText(w.word);
-      showToast(`🔊 ${w.word} — ${w.meaning}`);
     };
     container.appendChild(scene);
   });
@@ -1190,8 +1264,12 @@ function markFlashcard(status) {
   const current = list[state.flashcardIndex % list.length];
   current.status = status;
   saveState(false);
-  if (status === 'known') addXP(5, `"${current.word}" sözü öyrənildi`);
-  else showToast(`🔁 "${current.word}" təkrar siyahısına salındı`);
+  if (status === 'known') {
+    addXP(5, `"${current.word}" sözü öyrənildi`);
+  } else {
+    showToast(`🔁 "${current.word}" təkrar siyahısına salındı`);
+  }
+  // Avtomatik növbəti sözə keç
   nextFlashcard();
 }
 
@@ -1211,6 +1289,7 @@ function renderStories() {
   container.innerHTML = `
     <div class="story-card story-single">
       <div class="story-pill">🎀 ${escapeHtml(st.title)}</div>
+      <button class="copy-mini-btn" onclick="copyTextSafe(${JSON.stringify(st.content).replace(/"/g, '&quot;')}, 'Hekayə')">📋 Kopyala</button>
       <div class="story-text">${storyHtml}</div>
     </div>
   `;
@@ -1232,11 +1311,11 @@ function renderStories() {
 function loadTestQuestion() {
   state.testTransitioning = false;
   const pool = [
-    { id: 'q1', q: 'Koreya əlifbası (Hangul) hansı ildə yaradılıb?', correct: '1443', opts: ['1443', '1550', '1890', '1923'] },
+    { id: 'q1', q: 'Koreya əlifbası (한글) hansı ildə yaradılıb?', correct: '1443', opts: ['1443', '1550', '1890', '1923'] },
     { id: 'q2', q: 'Hangul əlifbasında cəmi neçə əsas hərf var?', correct: '24', opts: ['24', '40', '21', '19'] },
     { id: 'q3', q: '"안녕" sözü nə deməkdir?', correct: 'Salam', opts: ['Salam', 'Sağ ol', 'Məktəb', 'Sevgi'] },
     { id: 'q4', q: 'Hangul əlifbasını hansı kral yaradıb?', correct: 'Kral Böyük Seconq', opts: ['Kral Böyük Seconq', 'Kral Sejong 2', 'Kral Tanqun', 'Kral Munmu'] },
-    { id: 'q5', q: 'Samitlərin neçəsi qoşa samitdir?', correct: '5', opts: ['5', '4', '6', '3'] }
+    { id: 'q5', q: 'Samitlərin (자음) neçəsi qoşa samitdir?', correct: '5', opts: ['5', '4', '6', '3'] }
   ];
   const item = pool[Math.floor(Math.random() * pool.length)];
   const correctAnswer = item.correct;
@@ -1259,7 +1338,7 @@ function loadTestQuestion() {
       if (isCorrect) {
         fbEl.style.color = '#16a34a';
         if (alreadyAnswered) {
-          fbEl.textContent = '✅ Doğru (bu sual əvvəl cavablanıb, təkrar XP yoxdur)';
+          fbEl.textContent = '✅ Doğru (əvvəl cavablanıb, təkrar XP yoxdur)';
         } else {
           fbEl.textContent = '✅ Doğru cavab! +15 XP';
           state.answeredTestIds.push(item.id);
@@ -1281,7 +1360,7 @@ function loadTestQuestion() {
   });
 }
 
-// ================= YARIŞMA, DOSTLAR VƏ QALEREYA =================
+// ================= YARIŞMA & QALEREYA =================
 function setCommunityTab(tab) {
   state.communityTab = tab;
   document.getElementById('btnBoardTab').classList.toggle('active', tab === 'board');
@@ -1299,7 +1378,7 @@ function renderGallery() {
   const grid = document.getElementById('galleryGrid');
   if (!grid) return;
   if (!state.sharedImages.length) {
-    grid.innerHTML = `<div class="letter-sub" style="grid-column:1/-1; text-align:center;">Hələ şəkil yoxdur. İlk cütlük/pişik şəklini paylaş! 🐱🎀</div>`;
+    grid.innerHTML = `<div class="letter-sub" style="grid-column:1/-1; text-align:center;">Hələ şəkil yoxdur. İlk şəkli paylaş! 🐱🎀</div>`;
     return;
   }
   grid.innerHTML = '';
@@ -1350,7 +1429,7 @@ function useGalleryAsMascot(imgId) {
   state.mascotCustomImg = img.dataUrl;
   applyMascotVisual();
   saveState(false);
-  showToast('🐱 Şəkil künc maskotu edildi!');
+  showToast('🐱 Şəkil maskot edildi!');
 }
 
 function useGalleryAsAvatar(imgId) {
@@ -1378,7 +1457,7 @@ function renderCommunity() {
           <div class="avatar-btn" style="width:36px; height:36px; font-size:16px;">${u.avatar || state.icons.avatar}</div>
           <div>
             <div class="dict-word-title">${u.name || 'Üzv'} ${isMe ? '(Siz)' : ''}</div>
-            <div class="letter-sub">${state.icons.streak} ${u.streak || 1} gün seriya • Son giriş: ${u.lastLogin || 'İndi'}</div>
+            <div class="letter-sub">${state.icons.streak} ${u.streak || 1} gün • ${u.lastLogin || 'İndi'}</div>
           </div>
         </div>
         <div style="font-weight:700; color:var(--accent-pink); font-size:15px;">${state.icons.xpStat} ${u.xp || 0} XP</div>
@@ -1512,7 +1591,7 @@ async function sendChatMessage() {
 
 // ================= PROFİL & ADMIN =================
 function renderProfile() {
-  document.getElementById('profileGreeting').textContent = `Şəxsi Kabinet — ${state.userName}`;
+  document.getElementById('profileGreeting').textContent = `Şəxsi Kabinet · 내 정보 — ${state.userName}`;
   document.getElementById('streakStat').textContent = `${state.streak} gün`;
   document.getElementById('xpStat').textContent = `${state.xp} XP`;
   document.getElementById('learnedStat').textContent = `${state.words.filter(w => w.status === 'known').length} söz`;
@@ -1560,9 +1639,7 @@ function handleLogoClick(e) {
   }
 }
 
-function openAdminPinModal() {
-  document.getElementById('adminPinModal').classList.add('open');
-}
+function openAdminPinModal() { document.getElementById('adminPinModal').classList.add('open'); }
 
 function verifyAdminPin() {
   const pin = document.getElementById('adminPinInput').value.trim();
@@ -1695,7 +1772,6 @@ function saveNewWord() {
 function openAddLessonModal() {
   if (!state.isAdmin) return;
   editingLessonId = null;
-  editingLessonImageData = '';
   document.getElementById('lessonModalHeading').textContent = '📚 Yeni Dərs Əlavə Et';
   document.getElementById('newLessonTitle').value = '';
   document.getElementById('newLessonDesc').value = '';
@@ -1709,7 +1785,6 @@ function openEditCurrentLessonModal() {
   const lesson = state.lessons.find(l => l.id === state.currentLessonId);
   if (!lesson) return;
   editingLessonId = lesson.id;
-  editingLessonImageData = lesson.image || '';
   document.getElementById('lessonModalHeading').textContent = `✎ Dərsi Redaktə Et: ${lesson.title}`;
   document.getElementById('newLessonTitle').value = lesson.title;
   document.getElementById('newLessonDesc').value = lesson.desc;
@@ -1739,7 +1814,7 @@ function saveNewLesson() {
       }
     } else {
       const newLesson = {
-        id: 'lesson_' + Date.now(), title, icon: '📚',
+        id: 'lesson_' + Date.now(), title, koTitle: '수업', icon: '📚',
         desc: desc || 'Yeni dərs.', cards, image: imgData || '', updatedInUi: true
       };
       state.lessons.push(newLesson);

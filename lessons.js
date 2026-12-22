@@ -12,22 +12,22 @@ const siteThemeConfig = {
 
 const defaultLessons = [
   {
-    id: 'elifba', title: 'Əlifba', icon: '🔤', image: '',
-    desc: `Koreya əlifbası (Hangul) 1443-cü ildə Kral Böyük Seconq tərəfindən yaradılıb. Əlifba 40 hərfdən ibarətdir: 24 əsas (14 samit, 10 sait) və 16 mürəkkəb hərf.`,
-    cards: ['ㅎ|h (hieut)', 'ㅏ|a', 'ㄴ|n (nieun)', 'ㄱ|g/k (giyeok)', 'ㄷ|d/t (digeut)', 'ㄹ|r/l (rieul)', 'ㅁ|m (mieum)', 'ㅂ|b/p (bieup)', 'ㅅ|s (siot)', 'ㅇ|ng/boş (ieung)', 'ㅈ|j (jieut)', 'ㅊ|ch (chieut)']
+    id: 'elifba', title: 'Əlifba', koTitle: '한글', icon: '🔤', image: '',
+    desc: `Koreya əlifbası (한글 / Hangul) 1443-cü ildə Kral Böyük Seconq tərəfindən yaradılıb. Əlifba 40 hərfdən ibarətdir: 24 əsas (14 samit, 10 sait) və 16 mürəkkəb hərf.`,
+    cards: ['ㅎ|h (히읗)', 'ㅏ|a (아)', 'ㄴ|n (니은)', 'ㄱ|g/k (기역)', 'ㄷ|d/t (디귿)', 'ㄹ|r/l (리을)', 'ㅁ|m (미음)', 'ㅂ|b/p (비읍)', 'ㅅ|s (시옷)', 'ㅇ|ng/boş (이응)', 'ㅈ|j (지읒)', 'ㅊ|ch (치읓)']
   },
   {
-    id: 'samitler', title: 'Samitlər', icon: '🧱', image: '',
-    desc: '14 əsas və 5 qoşa samit: ㄱ, ㄴ, ㄷ, ㄹ, ㅁ, ㅂ, ㅅ, ㅇ, ㅈ, ㅊ, ㅋ, ㅌ, ㅍ, ㅎ.',
-    cards: ['ㄱ|g/k', 'ㄴ|n', 'ㄷ|d/t', 'ㄹ|r/l', 'ㅁ|m', 'ㅂ|b/p', 'ㅅ|s', 'ㅇ|ng', 'ㅈ|j', 'ㅊ|ch', 'ㅋ|k', 'ㅌ|t', 'ㅍ|p', 'ㅎ|h', 'ㄲ|kk', 'ㄸ|tt', 'ㅃ|pp', 'ㅆ|ss', 'ㅉ|jj']
+    id: 'samitler', title: 'Samitlər', koTitle: '자음', icon: '🧱', image: '',
+    desc: 'Koreya əlifbasında 14 əsas və 5 qoşa samit (자음): ㄱ, ㄴ, ㄷ, ㄹ, ㅁ, ㅂ, ㅅ, ㅇ, ㅈ, ㅊ, ㅋ, ㅌ, ㅍ, ㅎ.',
+    cards: ['ㄱ|g/k (기역)', 'ㄴ|n (니은)', 'ㄷ|d/t (디귿)', 'ㄹ|r/l (리을)', 'ㅁ|m (미음)', 'ㅂ|b/p (비읍)', 'ㅅ|s (시옷)', 'ㅇ|ng (이응)', 'ㅈ|j (지읒)', 'ㅊ|ch (치읓)', 'ㅋ|k (키읔)', 'ㅌ|t (티읕)', 'ㅍ|p (피읖)', 'ㅎ|h (히읗)', 'ㄲ|kk (쌍기역)', 'ㄸ|tt (쌍디귿)', 'ㅃ|pp (쌍비읍)', 'ㅆ|ss (쌍시옷)', 'ㅉ|jj (쌍지읒)']
   },
   {
-    id: 'saitler', title: 'Saitlər', icon: '🎵', image: '',
-    desc: '21 sait: 10 sadə, 11 mürəkkəb (diftong).',
-    cards: ['ㅏ|a', 'ㅑ|ya', 'ㅓ|eo', 'ㅕ|yeo', 'ㅗ|o', 'ㅛ|yo', 'ㅜ|u', 'ㅠ|yu', 'ㅡ|ı', 'ㅣ|i', 'ㅐ|ae', 'ㅔ|e']
+    id: 'saitler', title: 'Saitlər', koTitle: '모음', icon: '🎵', image: '',
+    desc: 'Koreya əlifbasında (한글) 21 sait (모음): 10 sadə, 11 mürəkkəb (diftong).',
+    cards: ['ㅏ|a (아)', 'ㅑ|ya (야)', 'ㅓ|eo (어)', 'ㅕ|yeo (여)', 'ㅗ|o (오)', 'ㅛ|yo (요)', 'ㅜ|u (우)', 'ㅠ|yu (유)', 'ㅡ|ı (으)', 'ㅣ|i (이)', 'ㅐ|ae (애)', 'ㅔ|e (에)']
   },
-  { id: 'hangul1', title: 'Hangul 1', icon: '🧩', image: '', desc: 'Heca bloklarının qurulması.', cards: ['가|ga', '나|na', '다|da', '라|ra', '마|ma', '바|ba', '사|sa', '아|a', '자|ja', '차|cha', '카|ka', '타|ta', '파|pa', '하|ha'] },
-  { id: 'hangul2', title: 'Hangul 2', icon: '📦', image: '', desc: 'Son samitlər (Batchim).', cards: ['각|gak', '간|gan', '갈|gal', '감|gam', '갑|gap', '강|gang', '갓|gat', '갔|gass'] }
+  { id: 'hangul1', title: 'Hangul 1', koTitle: '한글 1', icon: '🧩', image: '', desc: 'Heca bloklarının qurulması (음절 만들기).', cards: ['가|ga', '나|na', '다|da', '라|ra', '마|ma', '바|ba', '사|sa', '아|a', '자|ja', '차|cha', '카|ka', '타|ta', '파|pa', '하|ha'] },
+  { id: 'hangul2', title: 'Hangul 2', koTitle: '한글 2', icon: '📦', image: '', desc: 'Son samitlər (받침 / Batchim).', cards: ['각|gak', '간|gan', '갈|gal', '감|gam', '갑|gap', '강|gang', '갓|gat', '갔|gass'] }
 ];
 
 const defaultWords = [

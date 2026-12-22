@@ -56,29 +56,30 @@
     </div>
 
     <nav class="nav-pills">
-      <button class="nav-btn active" data-tab="lessons" onclick="switchMainTab('lessons')">Dərslər</button>
-      <button class="nav-btn" data-tab="dictionary" onclick="switchMainTab('dictionary')">Lüğət</button>
-      <button class="nav-btn" data-tab="stories" onclick="switchMainTab('stories')">Hekayələr</button>
-      <button class="nav-btn" data-tab="test" onclick="switchMainTab('test')">Test</button>
-      <button class="nav-btn" data-tab="community" onclick="switchMainTab('community')"><span data-emoji="community">🏆</span> Dostlar</button>
+      <button class="nav-btn active" data-tab="lessons" onclick="switchMainTab('lessons')">Dərslər <small>수업</small></button>
+      <button class="nav-btn" data-tab="dictionary" onclick="switchMainTab('dictionary')">Lüğət <small>단어</small></button>
+      <button class="nav-btn" data-tab="stories" onclick="switchMainTab('stories')">Hekayələr <small>이야기</small></button>
+      <button class="nav-btn" data-tab="test" onclick="switchMainTab('test')">Test <small>시험</small></button>
+      <button class="nav-btn" data-tab="community" onclick="switchMainTab('community')"><span data-emoji="community">🏆</span> Dostlar <small>친구</small></button>
     </nav>
 
     <div class="header-right">
       <div class="xp-pill" onclick="switchMainTab('profile')" title="Şəxsi Kabinet və XP">
         <span data-emoji="xp">🔥</span> <span id="xpDisplay">0</span> XP
       </div>
-      <div class="avatar-btn" id="headerAvatar" onclick="handleHeaderAvatarClick(event)" title="Profil (Admin: 5 klik)">🐰</div>
+      <div class="avatar-btn" id="headerAvatar" onclick="handleHeaderAvatarClick(event)" title="Profil">🐰</div>
       <button class="icon-circle" id="themeToggleBtn" onclick="toggleTheme()" title="Gecə/Gündüz">☀️</button>
     </div>
   </header>
 
   <div class="workspace" id="workspaceGrid">
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-header" id="sidebarTitle">Dərslər</div>
+      <div class="sidebar-header" id="sidebarTitle">Dərslər · 수업</div>
       <div class="sidebar-list" id="sidebarList"></div>
     </aside>
 
     <main class="content-area" id="contentArea">
+      <!-- 1. DƏRSLƏR -->
       <section class="view-section active" id="view-lessons">
         <div class="shelf-wrapper">
           <div class="shelf-hint">Sürüşdürün, oxlara basın və ya karta klikləyin ✨</div>
@@ -91,7 +92,8 @@
         </div>
 
         <div class="info-card with-bow">
-          <div class="info-pill" id="lessonTitlePill">Əlifba</div>
+          <div class="info-pill" id="lessonTitlePill">Əlifba · 한글</div>
+          <button class="copy-mini-btn" onclick="copyLessonInfo()" title="Dərs mətnini kopyala">📋 Kopyala</button>
           <div class="info-text" id="lessonDescription"></div>
         </div>
 
@@ -104,10 +106,11 @@
         </div>
       </section>
 
+      <!-- 2. LÜĞƏT -->
       <section class="view-section" id="view-dictionary">
         <div class="dict-top-bar">
           <div class="dict-switch-row">
-            <div style="font-weight:700; font-size:18px;">Kartlar / Lüğət</div>
+            <div style="font-weight:700; font-size:18px;">Kartlar / Lüğət · 단어장</div>
             <div class="dict-switch-pills">
               <button class="dict-tab-btn active" id="btnDictGrid" onclick="setDictMode('grid')">Söz Siyahısı</button>
               <button class="dict-tab-btn" id="btnDictCards" onclick="setDictMode('cards')">Kartlar</button>
@@ -128,6 +131,7 @@
             <div class="flip-card" id="bigFlashcard">
               <div class="flip-face flip-front">
                 <div class="kawaii-bow">🎀</div>
+                <button class="copy-mini-btn" onclick="event.stopPropagation(); copyTextSafe(document.getElementById('fcWord').textContent, 'Koreya sözü')">📋</button>
                 <div class="flashcard-topic-pill" id="fcTopic">Mövzu 1</div>
                 <div class="flashcard-word" id="fcWord">안녕</div>
                 <div class="flip-hint">🔄 Çevirmək üçün klikləyin</div>
@@ -151,6 +155,7 @@
         </div>
       </section>
 
+      <!-- 3. HEKAYƏLƏR -->
       <section class="view-section" id="view-stories">
         <div class="stories-container" id="storiesContainer"></div>
         <div id="adminStoryBar" class="admin-only" style="justify-content:flex-end;">
@@ -158,9 +163,10 @@
         </div>
       </section>
 
+      <!-- 4. TEST -->
       <section class="view-section" id="view-test">
         <div class="single-panel" id="testPanel">
-          <div class="info-pill" style="position:static; transform:none; align-self:center;">Bilik Testi</div>
+          <div class="info-pill" style="position:static; transform:none; align-self:center;">Bilik Testi · 시험</div>
           <h3 id="testQuestion" style="text-align:center; margin: 10px 0;">Sual yüklənir...</h3>
           <div id="testOptions" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"></div>
           <div id="testFeedback" style="text-align:center; font-weight:700; min-height:28px; font-size:16px;"></div>
@@ -170,10 +176,11 @@
         </div>
       </section>
 
+      <!-- 5. DOSTLAR & QALEREYA -->
       <section class="view-section" id="view-community">
         <div class="single-panel">
           <div class="dict-switch-row">
-            <h2><span data-emoji="community">🏆</span> Yarışma, Dostlar & Şəkillər</h2>
+            <h2><span data-emoji="community">🏆</span> Yarışma, Dostlar & Şəkillər · 친구</h2>
             <div class="dict-switch-pills">
               <button class="dict-tab-btn active" id="btnBoardTab" onclick="setCommunityTab('board')">XP Liqası</button>
               <button class="dict-tab-btn" id="btnFriendsTab" onclick="setCommunityTab('friends')">Dostlar & Mesaj</button>
@@ -206,7 +213,7 @@
           <div id="communityGallery" style="display:none; flex-direction:column; gap:14px;">
             <div style="background:var(--bg-card); border:1.5px solid var(--border-color); border-radius:14px; padding:14px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
               <input type="file" id="galleryFileInput" accept="image/*" style="max-width:220px;">
-              <input type="text" id="galleryCaption" placeholder="Şəkil haqqında qısa qeyd (məs: Pişik-chan 🐱)" style="flex:1; min-width:180px;">
+              <input type="text" id="galleryCaption" placeholder="Şəkil haqqında qısa qeyd" style="flex:1; min-width:180px;">
               <button class="btn-primary" onclick="uploadGalleryImage()">🎨 Paylaş</button>
             </div>
             <div class="gallery-grid" id="galleryGrid"></div>
@@ -214,10 +221,11 @@
         </div>
       </section>
 
+      <!-- 6. PROFİL -->
       <section class="view-section" id="view-profile">
         <div class="single-panel">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <h2 id="profileGreeting">Şəxsi Kabinet</h2>
+            <h2 id="profileGreeting">Şəxsi Kabinet · 내 정보</h2>
             <div style="display:flex; gap:8px; align-items:center;">
               <button class="btn-soft" id="authToggleBtn" onclick="openAuthModal()">Google ilə Giriş</button>
             </div>
@@ -252,14 +260,12 @@
               <input type="text" id="userNameInput" placeholder="Adınız" style="max-width:180px;">
               <button class="btn-primary" onclick="saveProfileName()">Yadda Saxla</button>
             </div>
-
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:6px;">
               <span style="font-size:13px; font-weight:700;">Künc Maskotu:</span>
-              <button class="btn-soft" onclick="cycleMascotStyle()">🐱 Mochi Dəyiş</button>
               <input type="file" id="mascotFileInput" accept="image/*" style="display:none;" onchange="handleMascotUpload(event)">
               <button class="btn-soft" onclick="document.getElementById('mascotFileInput').click()">🖼️ Öz Maskot Şəklini Yüklə</button>
+              <button class="btn-soft" onclick="resetMascot()">🔄 Chibi Qızı Qaytar</button>
             </div>
-            <div style="font-size:11.5px; color:var(--text-muted);">🦝 Yenot avatarı yalnız Admin üçündür. Google hesabı ilə girdikdə XP və dostlar Firestore-da saxlanılır.</div>
           </div>
 
           <div id="adminPanelBox" class="admin-only" style="background:var(--bg-card); border:2px solid var(--accent-pink); border-radius:14px; padding:14px; flex-direction:column; gap:12px;">
@@ -296,7 +302,7 @@
     </main>
   </div>
 
-  <!-- ================= ƏN ALT HİSSƏ: HAQQINDA, ƏLAQƏ, LİNKLƏR, QONAQ DƏFTƏRİ ================= -->
+  <!-- ALT FOOTER -->
   <footer class="site-footer" id="siteFooter">
     <div class="footer-stars-line">
       <span class="star-dot">✦</span>
@@ -320,7 +326,7 @@
             <span class="star-marker">✦</span> <span>Faydalı Linklər</span>
           </li>
           <li class="star-item" data-footer-panel="projects" onclick="openFooterPanel('projects')">
-            <span class="star-marker">★</span> <span>Layihələr & Live Status</span>
+            <span class="star-marker">★</span> <span>Layihələr & Status</span>
           </li>
           <li class="star-item" data-footer-panel="guestbook" onclick="openFooterPanel('guestbook')">
             <span class="star-marker">✦</span> <span>Qonaq Dəftəri</span>
@@ -338,39 +344,52 @@
   </footer>
 </div>
 
-<!-- KÜNC ANİME/PİŞİK MASKOTU -->
+<!-- TƏMİZ DAİRƏVİ CHIBI QIZ MASKOTU (1-ci şəkil kimi) -->
 <div class="mascot-widget" id="mascotWidget">
   <div class="mascot-bubble" id="mascotBubble">
-    <div class="mascot-bubble-title">Kliklə Mochi üçün müdriklik ⭐</div>
     <div class="mascot-bubble-text" id="mascotBubbleText"></div>
   </div>
   <div class="mascot-avatar" id="mascotAvatar" onclick="clickMascot()" title="Mənə kliklə! 🐱">
-    <svg viewBox="0 0 120 120" width="92" height="92">
+    <svg viewBox="0 0 140 140" width="100%" height="100%">
       <defs>
-        <linearGradient id="hairGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#ffb347"/>
-          <stop offset="100%" stop-color="#ff6f91"/>
+        <linearGradient id="mHair" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ffbe55"/>
+          <stop offset="100%" stop-color="#ff8a5c"/>
         </linearGradient>
       </defs>
-      <path d="M30 114 Q60 90 90 114 Z" fill="#fff4fa" stroke="#8c4a62" stroke-width="2"/>
-      <path d="M52 104 Q60 114 68 104" fill="none" stroke="#d95b86" stroke-width="2"/>
-      <path d="M22 66 Q16 96 28 104 Q36 84 34 66 Z" fill="url(#hairGrad)"/>
-      <path d="M98 66 Q104 96 92 104 Q84 84 86 66 Z" fill="url(#hairGrad)"/>
-      <circle cx="60" cy="58" r="31" fill="#ffe0d1" stroke="#8c4a62" stroke-width="2"/>
-      <polygon points="34,40 42,16 56,34" fill="url(#hairGrad)" stroke="#8c4a62" stroke-width="2"/>
-      <polygon points="86,40 78,16 64,34" fill="url(#hairGrad)" stroke="#8c4a62" stroke-width="2"/>
-      <polygon points="39,36 43,24 51,34" fill="#ffd6e8"/>
-      <polygon points="81,36 77,24 69,34" fill="#ffd6e8"/>
-      <path d="M28 54 Q36 26 60 26 Q84 26 92 54 Q78 44 68 38 Q60 48 52 38 Q42 44 28 54 Z" fill="url(#hairGrad)" stroke="#8c4a62" stroke-width="2"/>
-      <ellipse cx="47" cy="60" rx="5" ry="6.5" fill="#4a2533"/>
-      <ellipse cx="73" cy="60" rx="5" ry="6.5" fill="#4a2533"/>
-      <circle cx="45" cy="58" r="2" fill="#fff"/>
-      <circle cx="71" cy="58" r="2" fill="#fff"/>
-      <ellipse cx="40" cy="68" rx="4.5" ry="2.5" fill="#ff9ebb" opacity="0.7"/>
-      <ellipse cx="80" cy="68" rx="4.5" ry="2.5" fill="#ff9ebb" opacity="0.7"/>
-      <path d="M56 69 Q60 74 64 69" fill="none" stroke="#8c4a62" stroke-width="2" stroke-linecap="round"/>
-      <path d="M78 28 L90 20 L88 34 Z M78 28 L68 22 L70 34 Z" fill="#d95b86" stroke="#8c4a62" stroke-width="1.5"/>
-      <circle cx="78" cy="28" r="3" fill="#ffd6e8"/>
+      <!-- Dairəvi fon -->
+      <circle cx="70" cy="70" r="68" fill="#ffeaf4"/>
+      <!-- Saç arxası -->
+      <path d="M28 62 C14 84 22 112 38 114 C34 94 34 78 36 62 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2"/>
+      <path d="M112 62 C126 84 118 112 102 114 C106 94 106 78 104 62 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2"/>
+      <!-- Paltar -->
+      <path d="M42 130 C48 108 92 108 98 130 Z" fill="#fff8fc" stroke="#7a4b56" stroke-width="2.2"/>
+      <path d="M60 118 Q70 128 80 118" fill="none" stroke="#d95b86" stroke-width="2"/>
+      <!-- Pişik qulaqları -->
+      <polygon points="44,46 48,14 68,36" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="96,46 92,14 72,36" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="49,40 51,22 63,34" fill="#ffb8d0"/>
+      <polygon points="91,40 89,22 77,34" fill="#ffb8d0"/>
+      <!-- Baş -->
+      <circle cx="70" cy="68" r="32" fill="#ffe6d5" stroke="#7a4b56" stroke-width="2.2"/>
+      <!-- Saç önü -->
+      <path d="M38 64 C40 34 58 28 70 28 C82 28 100 34 102 64 C94 50 84 44 70 44 C56 44 46 50 38 64 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
+      <!-- Bantik -->
+      <g transform="translate(88,34) rotate(18)">
+        <polygon points="0,0 14,-9 12,7" fill="#e85884" stroke="#7a4b56" stroke-width="1.6"/>
+        <polygon points="0,0 -13,-8 -11,7" fill="#e85884" stroke="#7a4b56" stroke-width="1.6"/>
+        <circle cx="0" cy="0" r="4" fill="#ffd6e8" stroke="#7a4b56" stroke-width="1.4"/>
+      </g>
+      <!-- Gözlər -->
+      <ellipse cx="57" cy="70" rx="5.5" ry="7" fill="#3a222c"/>
+      <ellipse cx="83" cy="70" rx="5.5" ry="7" fill="#3a222c"/>
+      <circle cx="55" cy="67" r="2.2" fill="#fff"/>
+      <circle cx="81" cy="67" r="2.2" fill="#fff"/>
+      <!-- Yanaqlar -->
+      <ellipse cx="47" cy="79" rx="5" ry="2.8" fill="#ff9ebb" opacity="0.75"/>
+      <ellipse cx="93" cy="79" rx="5" ry="2.8" fill="#ff9ebb" opacity="0.75"/>
+      <!-- Ağız -->
+      <path d="M65 79 Q70 85 75 79" fill="none" stroke="#7a4b56" stroke-width="2.2" stroke-linecap="round"/>
     </svg>
   </div>
 </div>
