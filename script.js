@@ -9,13 +9,6 @@ const firebaseConfig = {
   measurementId: "G-VDRCSFCG1K"
 };
 
-// EmailJS — 6 rəqəmli kodun real e-poçtla göndərilməsi üçün (istəyə bağlı)
-const EMAILJS_CONFIG = {
-  serviceId: "",
-  templateId: "",
-  publicKey: ""
-};
-
 const ADMIN_AVATAR = '🦝';
 const GUEST_AVATAR = '👤';
 
@@ -33,7 +26,6 @@ let state = {
   isAdmin: false,
   emailVerified: false,
   userUid: null,
-  // Qeydiyyat məlumatları
   firstName: '',
   lastName: '',
   birthDate: '',
@@ -82,6 +74,7 @@ let editingLessonId = null;
 let activeWordEl = null;
 let avatarClickCount = 0;
 let avatarClickTimer = null;
+let verifyPollTimer = null;
 
 // ================= FIREBASE BAŞLATMA =================
 let fb = null;
@@ -133,8 +126,52 @@ function getDisplayNameFromState() {
   return 'İstifadəçi';
 }
 
+// ================= LİNK TƏSDİQİ + AVTOMATİK YOXLAMA =================
+function startVerifyPolling() {
+  stopVerifyPolling();
+  verifyPollTimer = setInterval(async () => {
+    const f = fb;
+    if (!f || !f.auth.currentUser) { stopVerifyPolling(); return; }
+    try {
+      await f.reload(f.auth.currentUser);
+      if (f.auth.currentUser.emailVerified) {
+        stopVerifyPolling();
+        state.emailVerified = true;
+        closeModal('authModal');
+        renderProfile();
+        showToast('🎉 E-poçt təsdiqləndi!');
+      }
+    } catch (e) {}
+  }, 3000);
+}
+
+function stopVerifyPolling() {
+  if (verifyPollTimer) {
+    clearInterval(verifyPollTimer);
+    verifyPollTimer = null;
+  }
+}
+
+async function sendVerificationLink(user) {
+  if (!fb || !user) return;
+  const actionCodeSettings = {
+    url: window.location.origin + window.location.pathname,
+    handleCodeInApp: false
+  };
+  try {
+    await fb.sendEmailVerification(user, actionCodeSettings);
+  } catch (e) {
+    try {
+      await fb.sendEmailVerification(user);
+    } catch (err) {
+      console.warn('sendEmailVerification xətası:', err);
+    }
+  }
+}
+
 async function handleFirebaseUser(user) {
   if (!user) {
+    stopVerifyPolling();
     state.isLoggedIn = false;
     state.userUid = null;
     state.emailVerified = false;
@@ -158,8 +195,6 @@ async function handleFirebaseUser(user) {
   state.isLoggedIn = true;
   state.userUid = user.uid;
   state.userEmail = user.email || '';
-
-  let appEmailVerified = false;
 
   try {
     const uRef = fb.doc(fb.db, 'users', user.uid);
@@ -192,7 +227,6 @@ async function handleFirebaseUser(user) {
         lastLogin: nowStr,
         friends: [],
         answeredTestIds: state.answeredTestIds || [],
-        emailCodeVerified: false,
         createdAt: fb.serverTimestamp()
       };
       await fb.setDoc(uRef, newDoc);
@@ -210,7 +244,6 @@ async function handleFirebaseUser(user) {
       state.avatar = d.avatar || user.photoURL || GUEST_AVATAR;
       state.friends = Array.isArray(d.friends) ? d.friends : [];
       state.answeredTestIds = Array.isArray(d.answeredTestIds) ? d.answeredTestIds : state.answeredTestIds;
-      appEmailVerified = !!d.emailCodeVerified;
 
       if (d.lastLoginDate !== today) {
         state.streak = (d.streak || 1) + 1;
@@ -234,7 +267,7 @@ async function handleFirebaseUser(user) {
   }
 
   const isGoogle = user.providerData && user.providerData.some(p => p.providerId === 'google.com');
-  const isVerified = isGoogle || user.emailVerified || appEmailVerified;
+  const isVerified = isGoogle || user.emailVerified;
   state.emailVerified = isVerified;
 
   renderAvatar(state.avatar);
@@ -246,8 +279,9 @@ async function handleFirebaseUser(user) {
   if (!isVerified) {
     document.getElementById('authModal').classList.add('open');
     showVerifyPanel(user.email);
-    setAuthMsg('📧 E-poçtunuzu təsdiqləyin. Linkə klikləyin və ya kodu daxil edin.', '#b45309');
+    setAuthMsg('📧 E-poçtunuzu təsdiqləyin. Linkə klikləyin — avtomatik yoxlanılacaq.', '#b45309');
   } else {
+    stopVerifyPolling();
     closeModal('authModal');
     showToast(`👋 Xoş gəldiniz, ${state.nickname || state.userName}!`);
   }
@@ -617,22 +651,20 @@ function addGuestbookEntry() {
 
 // ================= BAŞLATMA =================
 function initApp() {
-  // Köhnə "Qonaq" və köhnə "A" dərs məlumatlarını təmizlə
   const savedOld = JSON.parse(localStorage.getItem('dilcate_user') || 'null');
   if (savedOld && (savedOld.userName === 'Qonaq' || !savedOld.firstName)) {
     localStorage.removeItem('dilcate_user');
   }
   const savedLessonsCheck = JSON.parse(localStorage.getItem('dilcate_lessons') || '[]');
   const hasOldA = savedLessonsCheck.some(l => Array.isArray(l.cards) && l.cards.some(c => String(c).trim() === 'A'));
-  if (hasOldA || localStorage.getItem('dilcate_migrated_v9') !== 'yes') {
+  if (hasOldA || localStorage.getItem('dilcate_migrated_v11') !== 'yes') {
     localStorage.removeItem('dilcate_lessons');
     localStorage.removeItem('dilcate_deleted_lessons');
-    localStorage.setItem('dilcate_migrated_v9', 'yes');
+    localStorage.setItem('dilcate_migrated_v11', 'yes');
   }
 
   const saved = JSON.parse(localStorage.getItem('dilcate_user'));
   if (saved) {
-    // Yalnız tema/loqo/emojiləri bərpa et, istifadəçi kimliyini Firebase idarə edir
     state.theme = saved.theme || state.theme;
     state.customDayBg = saved.customDayBg || state.customDayBg;
     state.customNightBg = saved.customNightBg || state.customNightBg;
@@ -1808,7 +1840,7 @@ function showVerifyPanel(email) {
   const txt = document.getElementById('verifyText');
   if (panel) panel.style.display = 'block';
   if (txt) {
-    txt.innerHTML = `<b>${escapeHtml(email || '')}</b> ünvanına təsdiq linki göndərildi. E-poçtunuzu açıb linkə klikləyin. Əgər EmailJS qurulubsa, 6 rəqəmli kod da göndərilib.`;
+    txt.innerHTML = `<b>${escapeHtml(email || '')}</b> ünvanına təsdiq linki göndərildi. E-poçtunuzu açıb linkə klikləyin.`;
   }
   const inlineCard = document.getElementById('inlineVerifyCard');
   const inlineTxt = document.getElementById('inlineVerifyText');
@@ -1818,6 +1850,7 @@ function showVerifyPanel(email) {
       inlineTxt.innerHTML = `<b>${escapeHtml(email || '')}</b> ünvanına təsdiq linki göndərildi. E-poçtunuzu açıb linkə klikləyin.`;
     }
   }
+  startVerifyPolling();
 }
 
 async function loginWithGoogle() {
@@ -1836,6 +1869,7 @@ async function loginWithGoogle() {
 }
 
 async function logoutGoogle() {
+  stopVerifyPolling();
   const f = await fbReady;
   if (f) { try { await f.signOut(f.auth); } catch (e) {} }
   state.isLoggedIn = false;
@@ -1909,15 +1943,13 @@ async function registerWithEmail() {
       lastLogin: 'İndi',
       friends: [],
       answeredTestIds: [],
-      emailCodeVerified: false,
       createdAt: f.serverTimestamp()
     }, { merge: true }).catch(() => {});
 
-    await f.sendEmailVerification(user);
-    await generateAndSendEmailCode(user.uid, email, nickname);
+    await sendVerificationLink(user);
 
     showVerifyPanel(email);
-    setAuthMsg('✅ Qeydiyyat alındı! E-poçtunuzu təsdiqləyin.', '#16a34a');
+    setAuthMsg('✅ Qeydiyyat alındı! E-poçtunuza gələn linkə klikləyin.', '#16a34a');
   } catch (err) {
     console.error(err);
     if (err.code === 'auth/email-already-in-use') setAuthMsg('❌ Bu e-poçt artıq qeydiyyatdadır', '#dc2626');
@@ -1979,12 +2011,10 @@ async function registerFromInline() {
       lastLogin: 'İndi',
       friends: [],
       answeredTestIds: [],
-      emailCodeVerified: false,
       createdAt: f.serverTimestamp()
     }, { merge: true }).catch(() => {});
 
-    await f.sendEmailVerification(user);
-    await generateAndSendEmailCode(user.uid, email, nickname);
+    await sendVerificationLink(user);
 
     showVerifyPanel(email);
     setMsg('✅ Qeydiyyat alındı! E-poçtunuzu təsdiqləyin.', '#16a34a');
@@ -2011,16 +2041,8 @@ async function loginWithEmailPassword() {
     const cred = await f.signInWithEmailAndPassword(f.auth, email, pass);
     await f.reload(cred.user);
     if (!cred.user.emailVerified) {
-      try {
-        const snap = await f.getDoc(f.doc(f.db, 'users', cred.user.uid));
-        if (snap.exists() && snap.data().emailCodeVerified) {
-          closeModal('authModal');
-          showToast('👋 Xoş gəldiniz!');
-          return;
-        }
-      } catch (e) {}
       showVerifyPanel(email);
-      setAuthMsg('📧 E-poçtunuz hələ təsdiqlənməyib. Linkə klikləyin və ya kodu daxil edin.', '#b45309');
+      setAuthMsg('📧 E-poçtunuz hələ təsdiqlənməyib. Linkə klikləyin — avtomatik yoxlanılacaq.', '#b45309');
       return;
     }
     closeModal('authModal');
@@ -2053,9 +2075,8 @@ async function resendVerificationEmail() {
   const user = f.auth.currentUser;
   if (!user) return setAuthMsg('Əvvəlcə giriş edin', '#dc2626');
   try {
-    await f.sendEmailVerification(user);
-    await generateAndSendEmailCode(user.uid, user.email, state.nickname || state.firstName);
-    setAuthMsg('📨 Təsdiq linki və kod yenidən göndərildi.', '#16a34a');
+    await sendVerificationLink(user);
+    setAuthMsg('📨 Təsdiq linki yenidən göndərildi. E-poçtunuzu yoxlayın.', '#16a34a');
     showToast('📨 Təsdiq linki yenidən göndərildi.');
   } catch (err) {
     setAuthMsg('❌ Göndərilmədi: ' + (err.code || err.message), '#dc2626');
@@ -2070,7 +2091,7 @@ async function refreshAuthState() {
   try {
     await f.reload(user);
     if (user.emailVerified) {
-      await f.updateDoc(f.doc(f.db, 'users', user.uid), { emailCodeVerified: true }).catch(() => {});
+      stopVerifyPolling();
       state.emailVerified = true;
       setAuthMsg('✅ E-poçt təsdiqləndi!', '#16a34a');
       closeModal('authModal');
@@ -2081,69 +2102,6 @@ async function refreshAuthState() {
     }
   } catch (err) {
     setAuthMsg('❌ Yoxlama alınmadı', '#dc2626');
-  }
-}
-
-async function generateAndSendEmailCode(uid, email, name) {
-  const f = await fbReady;
-  if (!f) return;
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  const expiresAt = Date.now() + 10 * 60 * 1000;
-
-  try {
-    await f.setDoc(f.doc(f.db, 'emailCodes', uid), {
-      code,
-      email,
-      expiresAt,
-      createdAt: f.serverTimestamp()
-    });
-  } catch (e) {
-    console.warn('Kod Firestore-a yazılmadı:', e);
-  }
-
-  if (EMAILJS_CONFIG.serviceId && EMAILJS_CONFIG.templateId && EMAILJS_CONFIG.publicKey && window.emailjs) {
-    try {
-      await window.emailjs.send(
-        EMAILJS_CONFIG.serviceId,
-        EMAILJS_CONFIG.templateId,
-        { to_email: email, to_name: name, verification_code: code, app_name: 'dilcate' },
-        EMAILJS_CONFIG.publicKey
-      );
-    } catch (err) {
-      console.warn('EmailJS göndərmə xətası:', err);
-    }
-  } else {
-    console.log('EmailJS qurulmayıb. Test kodu:', code);
-  }
-}
-
-async function verifyEmailCode() {
-  const f = await fbReady;
-  if (!f) return;
-  const user = f.auth.currentUser;
-  if (!user) return setAuthMsg('Əvvəlcə giriş edin', '#dc2626');
-
-  const inputEl = document.getElementById('verifyCodeInput');
-  const inlineInputEl = document.getElementById('inlineVerifyCodeInput');
-  const input = ((inputEl && inputEl.value) || (inlineInputEl && inlineInputEl.value) || '').trim();
-  if (!input) return setAuthMsg('6 rəqəmli kodu daxil edin', '#dc2626');
-
-  try {
-    const snap = await f.getDoc(f.doc(f.db, 'emailCodes', user.uid));
-    if (!snap.exists()) return setAuthMsg('❌ Kod tapılmadı. Təkrar göndərin.', '#dc2626');
-    const d = snap.data();
-    if (Date.now() > d.expiresAt) return setAuthMsg('❌ Kodun vaxtı bitib. Təkrar göndərin.', '#dc2626');
-    if (String(d.code) !== input) return setAuthMsg('❌ Kod səhvdir', '#dc2626');
-
-    await f.updateDoc(f.doc(f.db, 'users', user.uid), { emailCodeVerified: true });
-    state.emailVerified = true;
-    setAuthMsg('✅ E-poçt kodu təsdiqləndi!', '#16a34a');
-    closeModal('authModal');
-    renderProfile();
-    showToast('🎉 E-poçt təsdiqləndi!');
-  } catch (err) {
-    console.error(err);
-    setAuthMsg('❌ Yoxlama xətası', '#dc2626');
   }
 }
 
