@@ -1,5 +1,13 @@
-let CLOUD_SYNC_URL = localStorage.getItem('dilcate_cloud_url') || (typeof CLOUD_SYNC_URL_DEFAULT !== 'undefined' ? CLOUD_SYNC_URL_DEFAULT : '');
-let GOOGLE_CLIENT_ID = localStorage.getItem('dilcate_google_client_id') || (typeof GOOGLE_CLIENT_ID_DEFAULT !== 'undefined' ? GOOGLE_CLIENT_ID_DEFAULT : '');
+// ================= FIREBASE KONFİQURASİYASI =================
+const firebaseConfig = {
+  apiKey: "AIzaSyB9MDyfWS9c6G9kdVLvgSmp-zMwSxQdafk",
+  authDomain: "dilcate-57cda.firebaseapp.com",
+  projectId: "dilcate-57cda",
+  storageBucket: "dilcate-57cda.firebasestorage.app",
+  messagingSenderId: "999069826800",
+  appId: "1:999069826800:web:ca82b4fae58fe2c1e70c35",
+  measurementId: "G-VDRCSFCG1K"
+};
 
 const ADMIN_AVATAR = '🦝';
 const GUEST_AVATAR = '🐰';
@@ -12,12 +20,14 @@ let state = {
   theme: 'day',
   isLoggedIn: false,
   isAdmin: false,
+  userUid: null,
   userName: 'Qonaq',
   userEmail: 'guest@dilcate.az',
   xp: 40,
   streak: 1,
   tasksDone: 0,
   avatar: GUEST_AVATAR,
+  _prevAvatar: GUEST_AVATAR,
   logoDayData: '',
   logoNightData: '',
   logoDayPath: (typeof siteThemeConfig !== 'undefined' ? siteThemeConfig.logoDayFile : 'logo-day.png'),
@@ -33,15 +43,15 @@ let state = {
   words: JSON.parse(localStorage.getItem('dilcate_words')) || defaultWords,
   stories: [],
   users: JSON.parse(localStorage.getItem('dilcate_users')) || defaultUsers,
-  friends: JSON.parse(localStorage.getItem('dilcate_friends')) || ['u1'],
-  messages: JSON.parse(localStorage.getItem('dilcate_messages')) || defaultMessages,
+  friends: JSON.parse(localStorage.getItem('dilcate_friends')) || [],
+  messages: JSON.parse(localStorage.getItem('dilcate_messages')) || [],
   answeredTestIds: JSON.parse(localStorage.getItem('dilcate_answered_tests')) || [],
   currentLessonId: 'elifba',
   currentStoryId: null,
   dictMode: 'grid',
   dictFilter: 'all',
   flashcardIndex: 0,
-  activeChatUserId: 'u1',
+  activeChatUserId: null,
   communityTab: 'board',
   testTransitioning: false
 };
@@ -51,7 +61,146 @@ let activeWordEl = null;
 let avatarClickCount = 0;
 let avatarClickTimer = null;
 
-// === SEHRLİ TOZ VƏ DALĞALI FON (YUMŞAQ, YAVAŞ VERSİYA) ===
+// ================= FIREBASE YÜKLƏMƏSİ =================
+let fb = null;
+let fbReadyResolve;
+const fbReady = new Promise(r => { fbReadyResolve = r; });
+
+async function initFirebase() {
+  try {
+    const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+    const { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } =
+      await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+    const { getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove } =
+      await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    fb = {
+      app, auth, db, provider,
+      signInWithPopup, onAuthStateChanged, signOut,
+      doc, getDoc, setDoc, updateDoc, collection, addDoc,
+      onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove
+    };
+    fbReadyResolve(fb);
+
+    onAuthStateChanged(auth, handleFirebaseUser);
+    listenGlobalState();
+    listenUsers();
+  } catch (err) {
+    console.error("Firebase init xətası:", err);
+    fbReadyResolve(null);
+  }
+}
+
+async function handleFirebaseUser(user) {
+  if (!user) {
+    state.isLoggedIn = false;
+    state.userUid = null;
+    renderProfile();
+    renderCommunity();
+    return;
+  }
+
+  state.isLoggedIn = true;
+  state.userUid = user.uid;
+  state.userEmail = user.email || '';
+  state.userName = user.displayName || (user.email ? user.email.split('@')[0] : 'Google Üzvü');
+
+  try {
+    const uRef = fb.doc(fb.db, 'users', user.uid);
+    const snap = await fb.getDoc(uRef);
+    const today = new Date().toDateString();
+    const nowStr = 'Bugün ' + new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
+
+    if (!snap.exists()) {
+      const newDoc = {
+        uid: user.uid,
+        name: state.userName,
+        email: state.userEmail,
+        avatar: user.photoURL || GUEST_AVATAR,
+        xp: state.xp || 40,
+        streak: state.streak || 1,
+        tasksDone: 0,
+        lastLoginDate: today,
+        lastLogin: nowStr,
+        friends: [],
+        answeredTestIds: state.answeredTestIds || [],
+        createdAt: fb.serverTimestamp()
+      };
+      await fb.setDoc(uRef, newDoc);
+      state.avatar = newDoc.avatar;
+    } else {
+      const d = snap.data();
+      state.xp = d.xp ?? state.xp;
+      state.streak = d.streak ?? state.streak;
+      state.tasksDone = d.tasksDone ?? state.tasksDone;
+      state.avatar = d.avatar || user.photoURL || GUEST_AVATAR;
+      state.friends = Array.isArray(d.friends) ? d.friends : [];
+      state.answeredTestIds = Array.isArray(d.answeredTestIds) ? d.answeredTestIds : state.answeredTestIds;
+
+      if (d.lastLoginDate !== today) {
+        state.streak = (d.streak || 1) + 1;
+        state.xp = (d.xp || 0) + 10;
+        state.lastLoginDate = today;
+        state.activityLog.unshift(`${today} — Gündəlik giriş bonusu (+10 XP)`);
+        await fb.updateDoc(uRef, {
+          streak: state.streak,
+          xp: fb.increment(10),
+          lastLoginDate: today,
+          lastLogin: nowStr,
+          name: state.userName,
+          avatar: state.avatar
+        });
+      } else {
+        await fb.updateDoc(uRef, { lastLogin: nowStr });
+      }
+    }
+  } catch (e) {
+    console.warn("Firestore user oxunmadı:", e);
+  }
+
+  closeModal('authModal');
+  renderAvatar(state.avatar);
+  renderProfile();
+  renderCommunity();
+  updateHeaderXP();
+  saveState(false);
+  showToast(`👋 Xoş gəldiniz, ${state.userName}!`);
+}
+
+// ================= FIRESTORE CANLI LİSTENERLƏR =================
+function listenGlobalState() {
+  if (!fb || !fb.db) return;
+  fb.onSnapshot(fb.doc(fb.db, 'globalState', 'main'), (snap) => {
+    if (snap.exists()) {
+      applyRemoteData(snap.data());
+      const el = document.getElementById('cloudSyncStatus');
+      if (el) el.textContent = 'Firestore Canlı ✅';
+    }
+  });
+}
+
+function listenUsers() {
+  if (!fb || !fb.db) return;
+  fb.onSnapshot(fb.collection(fb.db, 'users'), (snap) => {
+    const arr = [];
+    snap.forEach(docSnap => {
+      const d = docSnap.data();
+      arr.push({ id: docSnap.id, ...d });
+    });
+    if (arr.length > 0) {
+      state.users = arr;
+      renderCommunity();
+      renderProfile();
+    }
+  });
+}
+
+// ================= SEHRLİ TOZ (YUMŞAQ) =================
 let dustParticles = [];
 let dustCtx = null;
 let dustCanvas = null;
@@ -64,7 +213,7 @@ function initMagicDust() {
   resizeDustCanvas();
   window.addEventListener('resize', resizeDustCanvas);
 
-  const count = 28; // az sayda, göz yormayan
+  const count = 28;
   dustParticles = [];
   for (let i = 0; i < count; i++) {
     dustParticles.push({
@@ -93,11 +242,9 @@ function animateDust() {
   const w = dustCanvas.width;
   const h = dustCanvas.height;
   dustCtx.clearRect(0, 0, w, h);
-
   const isDark = document.body.classList.contains('dark-mode');
   const t = performance.now();
 
-  // 1) Çox yumşaq, yavaş dalğalı işıq lentləri (2 qat)
   for (let layer = 0; layer < 2; layer++) {
     const baseY = h * (0.28 + layer * 0.34);
     dustCtx.beginPath();
@@ -117,18 +264,12 @@ function animateDust() {
     dustCtx.stroke();
   }
 
-  // 2) Yavaş, zəif parıldayan toz hissəcikləri
   const baseRgb = isDark ? '200, 228, 255' : '255, 250, 255';
-
   dustParticles.forEach(p => {
     p.phase += p.speed;
     p.x += p.vx + Math.sin(p.phase) * p.waveAmp * 0.3;
     p.y += p.vy;
-
-    if (p.y < -24) {
-      p.y = h + 24;
-      p.x = Math.random() * w;
-    }
+    if (p.y < -24) { p.y = h + 24; p.x = Math.random() * w; }
     if (p.x < -24) p.x = w + 24;
     if (p.x > w + 24) p.x = -24;
 
@@ -157,44 +298,58 @@ function animateDust() {
       dustCtx.fill();
     }
   });
-
   dustAnimId = requestAnimationFrame(animateDust);
 }
 
+// ================= KÖMƏKÇİLƏR =================
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
 }
-function escapeAttr(str) {
-  return escapeHtml(str).replace(/\n/g, ' ');
+function escapeAttr(str) { return escapeHtml(str).replace(/\n/g, ' '); }
+
+function compressImageFile(file, maxDim, cb) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      let w = img.width, h = img.height;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      cb(canvas.toDataURL('image/png'));
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
 }
 
 function buildMergedLessons(staticLessons, savedLessons, deletedIds) {
   const delSet = new Set(deletedIds || []);
   const savedMap = new Map((savedLessons || []).map(l => [l.id, l]));
   const merged = [];
-
   staticLessons.forEach(sl => {
     if (delSet.has(sl.id)) return;
     if (savedMap.has(sl.id) && savedMap.get(sl.id).updatedInUi) {
       merged.push(savedMap.get(sl.id));
       savedMap.delete(sl.id);
-    } else {
-      merged.push(sl);
-    }
+    } else merged.push(sl);
   });
-
   savedMap.forEach((val, key) => {
     if (delSet.has(key)) return;
     if (!merged.find(m => m.id === key)) merged.push(val);
   });
-
   (savedLessons || []).forEach(sl => {
     if (delSet.has(sl.id)) return;
     const idx = merged.findIndex(m => m.id === sl.id);
     if (idx !== -1 && sl.updatedInUi) merged[idx] = sl;
     else if (idx === -1) merged.push(sl);
   });
-
   return merged.length ? merged : staticLessons;
 }
 
@@ -219,20 +374,12 @@ function applyLogoForTheme() {
   const img = document.getElementById('themeLogoImg');
   const fallback = document.getElementById('logoArtFallback');
   if (!img || !fallback) return;
-
   const isDark = state.theme === 'dark';
   const source = isDark
     ? (state.logoNightData || state.logoNightPath || 'logo-night.png')
     : (state.logoDayData || state.logoDayPath || 'logo-day.png');
-
-  img.onload = () => {
-    img.style.display = 'block';
-    fallback.style.display = 'none';
-  };
-  img.onerror = () => {
-    img.style.display = 'none';
-    fallback.style.display = 'block';
-  };
+  img.onload = () => { img.style.display = 'block'; fallback.style.display = 'none'; };
+  img.onerror = () => { img.style.display = 'none'; fallback.style.display = 'block'; };
   img.src = source;
 }
 
@@ -250,36 +397,7 @@ function applyIcons() {
   });
 }
 
-function initGoogleSignIn() {
-  const container = document.getElementById('googleBtnContainer');
-  if (!container) return;
-  if (GOOGLE_CLIENT_ID && window.google && google.accounts && google.accounts.id) {
-    google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: handleGoogleCredentialResponse
-    });
-    google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', text: 'signin_with' });
-  }
-}
-
-function handleGoogleCredentialResponse(response) {
-  try {
-    const payload = JSON.parse(atob(response.credential.split('.')[1]));
-    state.isLoggedIn = true;
-    state.userName = payload.name || 'Google Üzvü';
-    state.userEmail = payload.email || 'google@dilcate.az';
-    if (payload.picture) state.avatar = payload.picture;
-    closeModal('authModal');
-    addXP(10, 'Google hesabı ilə giriş edildi');
-    renderAvatar(state.avatar);
-    renderProfile();
-    renderCommunity();
-    saveState(true);
-  } catch (e) {
-    showToast('Google cavabı oxunmadı');
-  }
-}
-
+// ================= BAŞLATMA =================
 function initApp() {
   const saved = JSON.parse(localStorage.getItem('dilcate_user'));
   if (saved) {
@@ -287,10 +405,11 @@ function initApp() {
       ...state,
       ...saved,
       isAdmin: false,
+      isLoggedIn: false,
+      userUid: null,
       icons: { ...baseIcons, ...(saved.icons || {}) }
     };
   }
-
   state.isAdmin = false;
   document.body.classList.remove('admin-mode');
   if (state.avatar === ADMIN_AVATAR) state.avatar = GUEST_AVATAR;
@@ -298,25 +417,13 @@ function initApp() {
   mergeStaticLessons();
   mergeStaticStories();
   initWordTooltip();
-  initGoogleSignIn();
   initMagicDust();
-
-  const today = new Date().toDateString();
-  if (state.lastLoginDate !== today) {
-    state.streak += 1;
-    state.lastLoginDate = today;
-    addXP(10, 'Gündəlik giriş bonusu (+10 XP)');
-  } else if (state.activityLog.length === 0) {
-    state.activityLog.unshift(`${today}: Sayta giriş edildi (Seriya: ${state.streak} gün)`);
-  }
+  initFirebase();
 
   syncCurrentUserToDirectory();
 
-  if (state.avatar && state.avatar.startsWith('data:image')) {
-    renderAvatar(state.avatar);
-  } else {
-    renderAvatar(state.avatar || state.icons.avatar || GUEST_AVATAR);
-  }
+  if (state.avatar && state.avatar.startsWith('data:image')) renderAvatar(state.avatar);
+  else renderAvatar(state.avatar || state.icons.avatar || GUEST_AVATAR);
 
   if (state.siteTitle) document.getElementById('siteTitleText').textContent = state.siteTitle;
   if (state.customDayBg) document.documentElement.style.setProperty('--bg-main', state.customDayBg);
@@ -337,36 +444,24 @@ function initApp() {
   renderProfile();
   renderCommunity();
   updateHeaderXP();
-  saveState(false);
-
-  fetchFromCloud();
-  setupLiveSync();
 
   window.addEventListener('scroll', hideWordTooltip, true);
   window.addEventListener('resize', hideWordTooltip);
   window.addEventListener('keydown', e => {
-    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
-      openAdminPinModal();
-    }
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') openAdminPinModal();
   });
 }
 
 function syncCurrentUserToDirectory() {
-  const id = state.userEmail || 'me';
-  const existing = state.users.find(u => u.email === state.userEmail);
+  if (state.userUid) return; // Firestore idarə edir
   const nowStr = 'Bugün ' + new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
-
+  const existing = state.users.find(u => u.email === state.userEmail);
   if (existing) {
     existing.name = state.userName;
     existing.xp = state.xp;
     existing.streak = state.streak;
     existing.avatar = state.avatar;
     existing.lastLogin = nowStr;
-  } else {
-    state.users.unshift({
-      id, name: state.userName, email: state.userEmail,
-      xp: state.xp, streak: state.streak, avatar: state.avatar, lastLogin: nowStr
-    });
   }
 }
 
@@ -375,6 +470,8 @@ function saveState(syncCloud = true) {
   const safeToSave = {
     ...state,
     isAdmin: false,
+    isLoggedIn: false,
+    userUid: null,
     avatar: (!state.isAdmin && state.avatar === ADMIN_AVATAR) ? GUEST_AVATAR : state.avatar
   };
   localStorage.setItem('dilcate_user', JSON.stringify(safeToSave));
@@ -387,20 +484,12 @@ function saveState(syncCloud = true) {
   localStorage.setItem('dilcate_messages', JSON.stringify(state.messages));
   localStorage.setItem('dilcate_answered_tests', JSON.stringify(state.answeredTestIds));
 
-  if (syncCloud) {
-    broadcastLocalSync();
-    if (state.isAdmin) syncToCloud();
+  if (syncCloud && state.isAdmin) {
+    syncToCloud();
   }
 }
 
-function updateCloudStatusUI() {
-  const el = document.getElementById('cloudSyncStatus');
-  if (!el) return;
-  el.textContent = CLOUD_SYNC_URL
-    ? `Aktiv ✅ (${CLOUD_SYNC_URL})`
-    : 'Gözləmədə (Admin ilk dəyişiklik edəndə avtomatik yaranacaq)';
-}
-
+// ================= FIRESTORE QLOBAL SİNXRONİZASİYA =================
 async function syncToCloud() {
   const payload = {
     lessons: state.lessons,
@@ -417,44 +506,22 @@ async function syncToCloud() {
     customNightBg: state.customNightBg,
     updatedAt: Date.now()
   };
-  try {
-    if (CLOUD_SYNC_URL) {
-      await fetch(CLOUD_SYNC_URL, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      updateCloudStatusUI();
-    } else {
-      const res = await fetch('https://jsonblob.com/api/jsonBlob', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const loc = res.headers.get('Location') || res.headers.get('location');
-      if (loc) {
-        CLOUD_SYNC_URL = loc;
-        localStorage.setItem('dilcate_cloud_url', CLOUD_SYNC_URL);
-        updateCloudStatusUI();
-      }
+  localStorage.setItem('dilcate_global_cache', JSON.stringify(payload));
+  const f = await fbReady;
+  if (f && f.db) {
+    try {
+      await f.setDoc(f.doc(f.db, 'globalState', 'main'), payload);
+      const el = document.getElementById('cloudSyncStatus');
+      if (el) el.textContent = 'Firestore yazıldı ✅';
+    } catch (err) {
+      console.warn('Firestore sync xətası:', err);
     }
-  } catch (err) {
-    console.warn('Cloud sync xətası:', err);
   }
 }
 
-async function fetchFromCloud() {
-  const url = CLOUD_SYNC_URL || localStorage.getItem('dilcate_cloud_url');
-  updateCloudStatusUI();
-  if (!url) return;
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return;
-    const data = await res.json();
-    applyRemoteData(data);
-  } catch (e) {
-    console.warn('Cloud oxunmadı:', e);
-  }
+function manualCloudSync() {
+  if (!state.isAdmin) return;
+  syncToCloud().then(() => showToast('☁️ Bütün dəyişikliklər Firestore-a yazıldı!'));
 }
 
 function applyRemoteData(data) {
@@ -477,8 +544,11 @@ function applyRemoteData(data) {
   if (data.icons) state.icons = { ...state.icons, ...data.icons };
   if (data.siteTitle) {
     state.siteTitle = data.siteTitle;
-    document.getElementById('siteTitleText').textContent = data.siteTitle;
+    const st = document.getElementById('siteTitleText');
+    if (st) st.textContent = data.siteTitle;
   }
+  if (data.customDayBg) state.customDayBg = data.customDayBg;
+  if (data.customNightBg) state.customNightBg = data.customNightBg;
 
   applyIcons();
   applyLogoForTheme();
@@ -498,62 +568,8 @@ function applyRemoteData(data) {
   renderStories();
 }
 
-function broadcastLocalSync() {
-  const payload = {
-    lessons: state.lessons,
-    deletedLessonIds: state.deletedLessonIds,
-    words: state.words,
-    stories: state.stories,
-    logoDayData: state.logoDayData,
-    logoNightData: state.logoNightData,
-    logoDayPath: state.logoDayPath,
-    logoNightPath: state.logoNightPath,
-    icons: state.icons,
-    siteTitle: state.siteTitle,
-    updatedAt: Date.now()
-  };
-  if ('BroadcastChannel' in window) {
-    try {
-      const bc = new BroadcastChannel('dilcate_sync');
-      bc.postMessage({ type: 'SYNC', payload });
-      bc.close();
-    } catch (e) {}
-  }
-}
-
-function setupLiveSync() {
-  if ('BroadcastChannel' in window) {
-    const bc = new BroadcastChannel('dilcate_sync');
-    bc.onmessage = ev => {
-      if (ev.data && ev.data.type === 'SYNC') {
-        applyRemoteData(ev.data.payload);
-        showToast('🔄 Yeniləndi (sinxronizasiya)!');
-      }
-    };
-  }
-  window.addEventListener('storage', e => {
-    if (e.key === 'dilcate_lessons' || e.key === 'dilcate_words' || e.key === 'dilcate_stories') {
-      mergeStaticLessons();
-      state.words = JSON.parse(localStorage.getItem('dilcate_words')) || state.words;
-      mergeStaticStories();
-      renderSidebar('lessons');
-      renderLesson();
-      renderDictionary();
-      renderStories();
-    }
-  });
-}
-
-function manualCloudSync() {
-  if (!state.isAdmin) return;
-  syncToCloud().then(() => showToast('☁️ Dəyişikliklər hamı üçün buluda yazıldı!'));
-}
-
 function generateLessonsJsContent() {
-  const cloudLine = CLOUD_SYNC_URL ? `const CLOUD_SYNC_URL_DEFAULT = "${CLOUD_SYNC_URL}";` : `const CLOUD_SYNC_URL_DEFAULT = "";`;
-  return `// Avtomatik yaradılmış lessons.js faylı (${new Date().toLocaleString('az-AZ')})
-${cloudLine}
-const GOOGLE_CLIENT_ID_DEFAULT = "${GOOGLE_CLIENT_ID || ''}";
+  return `// Avtomatik yaradılmış lessons.js (${new Date().toLocaleString('az-AZ')})
 
 const siteThemeConfig = {
   title: ${JSON.stringify(state.siteTitle || 'dilcate')},
@@ -564,16 +580,10 @@ const siteThemeConfig = {
 };
 
 const defaultLessons = ${JSON.stringify(state.lessons, null, 2)};
-
 const defaultWords = ${JSON.stringify(state.words, null, 2)};
-
 const defaultStories = ${JSON.stringify(state.stories, null, 2)};
-
 const storyGlossary = ${JSON.stringify(typeof storyGlossary !== 'undefined' ? storyGlossary : {}, null, 2)};
-
 const defaultUsers = ${JSON.stringify(state.users, null, 2)};
-
-const defaultMessages = ${JSON.stringify(state.messages, null, 2)};
 `;
 }
 
@@ -595,7 +605,7 @@ function downloadLessonsJsFile() {
   showToast('💾 Yenilənmiş lessons.js yükləndi!');
 }
 
-// === TOOLTIP ===
+// ================= TOOLTIP =================
 function initWordTooltip() {
   if (document.getElementById('wordTooltip')) return;
   const el = document.createElement('div');
@@ -609,10 +619,8 @@ function getTranslation(word) {
   if (!raw) return '';
   const key = raw.toLowerCase();
   const glossary = typeof storyGlossary !== 'undefined' ? storyGlossary : {};
-
   if (glossary[raw]) return glossary[raw];
   if (glossary[key]) return glossary[key];
-
   for (const w of state.words) {
     if (!w || !w.word) continue;
     if (w.word.toLowerCase() === key) return w.meaning || w.word;
@@ -628,16 +636,13 @@ function buildStoryHtml(text) {
   const regex = /([\p{L}\p{N}]+)/gu;
   let lastIndex = 0;
   let m;
-
   while ((m = regex.exec(str)) !== null) {
     if (m.index > lastIndex) parts.push(escapeHtml(str.slice(lastIndex, m.index)));
     const word = m[0];
     const trans = getTranslation(word);
     const cls = trans ? 'story-word has-trans' : 'story-word';
     const tip = trans || 'Tərcümə tapılmadı';
-    parts.push(
-      `<span class="${cls}" data-word="${escapeAttr(word)}" data-tooltip="${escapeAttr(tip)}">${escapeHtml(word)}</span>`
-    );
+    parts.push(`<span class="${cls}" data-word="${escapeAttr(word)}" data-tooltip="${escapeAttr(tip)}">${escapeHtml(word)}</span>`);
     lastIndex = regex.lastIndex;
   }
   if (lastIndex < str.length) parts.push(escapeHtml(str.slice(lastIndex)));
@@ -649,7 +654,6 @@ function showWordTooltip(el) {
   if (!tipEl || !el) return;
   const text = el.dataset.tooltip || '';
   if (!text) return;
-
   tipEl.textContent = text;
   const rect = el.getBoundingClientRect();
   tipEl.style.left = (rect.left + rect.width / 2) + 'px';
@@ -664,7 +668,7 @@ function hideWordTooltip() {
   activeWordEl = null;
 }
 
-// === KÖMƏKÇİ ===
+// ================= KÖMƏKÇİ UI =================
 function showToast(msg) {
   const t = document.getElementById('toastBox');
   t.textContent = msg;
@@ -681,6 +685,14 @@ function addXP(amount, reason) {
   renderProfile();
   renderCommunity();
   saveState(false);
+
+  // Firestore-a yaz
+  if (fb && fb.db && state.userUid) {
+    fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), {
+      xp: fb.increment(amount),
+      tasksDone: fb.increment(1)
+    }).catch(console.warn);
+  }
   showToast(`✨ +${amount} XP qazandınız! (${reason})`);
 }
 
@@ -688,13 +700,10 @@ function updateHeaderXP() {
   document.getElementById('xpDisplay').textContent = state.xp;
 }
 
-// === AVATAR KLİKİ (ADMIN GİRİŞİ: 5 KLİK) ===
+// ================= AVATAR (ADMIN 5 KLİK) =================
 function handleHeaderAvatarClick(e) {
   e.stopPropagation();
-  if (state.isAdmin) {
-    switchMainTab('profile');
-    return;
-  }
+  if (state.isAdmin) { switchMainTab('profile'); return; }
   avatarClickCount++;
   clearTimeout(avatarClickTimer);
   if (avatarClickCount >= 5) {
@@ -721,21 +730,15 @@ function handleProfileAvatarClick(e) {
   }
 }
 
-// === NAVİQASİYA ===
+// ================= NAVİQASİYA =================
 function switchMainTab(tab) {
   document.querySelectorAll('.nav-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
-
   const views = {
-    lessons: 'view-lessons',
-    dictionary: 'view-dictionary',
-    stories: 'view-stories',
-    test: 'view-test',
-    community: 'view-community',
-    profile: 'view-profile'
+    lessons: 'view-lessons', dictionary: 'view-dictionary', stories: 'view-stories',
+    test: 'view-test', community: 'view-community', profile: 'view-profile'
   };
-
   document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
   document.getElementById(views[tab]).classList.add('active');
   hideWordTooltip();
@@ -759,16 +762,14 @@ function switchMainTab(tab) {
       renderStories();
     }
   }
-
   if (tab === 'profile') renderProfile();
   if (tab === 'community') renderCommunity();
 }
 
-// === SIDEBAR ===
+// ================= SIDEBAR =================
 function renderSidebar(mode = 'lessons') {
   const list = document.getElementById('sidebarList');
   list.innerHTML = '';
-
   if (mode === 'lessons') {
     state.lessons.forEach(l => {
       const btn = document.createElement('button');
@@ -787,10 +788,7 @@ function renderSidebar(mode = 'lessons') {
       const btn = document.createElement('button');
       btn.className = 'side-item' + (i === 0 ? ' active' : '');
       btn.textContent = tp;
-      btn.onclick = () => {
-        state.flashcardIndex = 0;
-        renderFlashcard();
-      };
+      btn.onclick = () => { state.flashcardIndex = 0; renderFlashcard(); };
       list.appendChild(btn);
     });
   } else if (mode === 'stories') {
@@ -808,18 +806,15 @@ function renderSidebar(mode = 'lessons') {
   }
 }
 
-// === DƏRSLƏR ===
+// ================= DƏRSLƏR =================
 function renderLesson() {
   const idx = state.lessons.findIndex(l => l.id === state.currentLessonId);
   const lesson = state.lessons[idx !== -1 ? idx : 0];
   if (!lesson) return;
-
   document.getElementById('lessonTitlePill').textContent = lesson.title;
   document.getElementById('lessonDescription').textContent = lesson.desc;
-
   const grid = document.getElementById('lessonGrid');
   grid.innerHTML = '';
-
   lesson.cards.forEach(card => {
     const box = document.createElement('div');
     box.className = 'letter-box';
@@ -830,7 +825,6 @@ function renderLesson() {
     };
     grid.appendChild(box);
   });
-
   const ind = document.getElementById('lessonPageIndicator');
   if (ind) ind.textContent = `${(idx !== -1 ? idx : 0) + 1} / ${state.lessons.length}`;
 }
@@ -844,7 +838,7 @@ function flipLesson(direction) {
   renderLesson();
 }
 
-// === LÜĞƏT ===
+// ================= LÜĞƏT =================
 function setDictMode(mode) {
   state.dictMode = mode;
   document.getElementById('btnDictGrid').classList.toggle('active', mode === 'grid');
@@ -864,9 +858,7 @@ function setDictFilter(filter, btnEl) {
 function renderDictionary() {
   const container = document.getElementById('dictGridContainer');
   container.innerHTML = '';
-
   const filtered = state.words.filter(w => state.dictFilter === 'all' ? true : w.status === state.dictFilter);
-
   filtered.forEach(w => {
     const card = document.createElement('div');
     card.className = 'dict-word-card';
@@ -876,26 +868,17 @@ function renderDictionary() {
         <div class="dict-word-meaning">${w.meaning}</div>
         <div class="letter-sub">${w.topic || 'Mövzu 1'} • ${w.status === 'known' ? '✅ Öyrənildi' : '🔁 Təkrar'}</div>
       </div>
-      <div class="sound-wave" title="Səsləndir">
-        <span></span><span></span><span></span><span></span><span></span>
-      </div>
+      <div class="sound-wave" title="Səsləndir"><span></span><span></span><span></span><span></span><span></span></div>
     `;
-    card.onclick = () => {
-      speakText(w.word);
-      showToast(`🔊 ${w.word} — ${w.meaning}`);
-    };
+    card.onclick = () => { speakText(w.word); showToast(`🔊 ${w.word} — ${w.meaning}`); };
     container.appendChild(card);
   });
-
   if (state.dictMode === 'cards') renderFlashcard();
 }
 
 function renderFlashcard() {
   const list = state.words.filter(w => state.dictFilter === 'all' || w.status === state.dictFilter);
-  if (list.length === 0) {
-    document.getElementById('fcWord').textContent = 'Söz yoxdur';
-    return;
-  }
+  if (list.length === 0) { document.getElementById('fcWord').textContent = 'Söz yoxdur'; return; }
   if (state.flashcardIndex >= list.length) state.flashcardIndex = 0;
   const current = list[state.flashcardIndex];
   document.getElementById('fcTopic').textContent = current.topic || 'Mövzu 1';
@@ -916,30 +899,25 @@ function markFlashcard(status) {
   nextFlashcard();
 }
 
-// === HEKAYƏLƏR ===
+// ================= HEKAYƏLƏR =================
 function renderStories() {
   const container = document.getElementById('storiesContainer');
   if (!container) return;
-
   if (!state.stories.length) {
     container.innerHTML = `<div class="story-card story-single"><div class="story-text">Hekayə yoxdur</div></div>`;
     return;
   }
-
   if (!state.currentStoryId || !state.stories.find(s => s.id === state.currentStoryId)) {
     state.currentStoryId = state.stories[0].id;
   }
-
   const st = state.stories.find(s => s.id === state.currentStoryId) || state.stories[0];
   const storyHtml = buildStoryHtml(st.content);
-
   container.innerHTML = `
     <div class="story-card story-single">
       <div class="story-pill">${escapeHtml(st.title)}</div>
       <div class="story-text">${storyHtml}</div>
     </div>
   `;
-
   container.querySelectorAll('.story-word').forEach(span => {
     span.addEventListener('mouseenter', () => showWordTooltip(span));
     span.addEventListener('mouseleave', hideWordTooltip);
@@ -954,7 +932,7 @@ function renderStories() {
   });
 }
 
-// === TEST (DOĞRU CAVAB GİZLİ, TƏKRAR XP YOXDUR) ===
+// ================= TEST =================
 function loadTestQuestion() {
   state.testTransitioning = false;
   const pool = [
@@ -978,33 +956,36 @@ function loadTestQuestion() {
     b.onclick = () => {
       if (state.testTransitioning) return;
       state.testTransitioning = true;
-
-      const fb = document.getElementById('testFeedback');
+      const fbEl = document.getElementById('testFeedback');
       const alreadyAnswered = state.answeredTestIds.includes(item.id);
       const isCorrect = opt === correctAnswer;
 
       if (isCorrect) {
-        fb.style.color = '#16a34a';
+        fbEl.style.color = '#16a34a';
         if (alreadyAnswered) {
-          fb.textContent = '✅ Doğru (bu sual əvvəl cavablanıb, təkrar XP yoxdur)';
+          fbEl.textContent = '✅ Doğru (bu sual əvvəl cavablanıb, təkrar XP yoxdur)';
         } else {
-          fb.textContent = '✅ Doğru cavab! +15 XP';
+          fbEl.textContent = '✅ Doğru cavab! +15 XP';
           state.answeredTestIds.push(item.id);
           saveState(false);
           addXP(15, `Test sualı (${item.id}) düzgün cavablandırıldı`);
+          if (fb && state.userUid) {
+            fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), {
+              answeredTestIds: fb.arrayUnion(item.id)
+            }).catch(console.warn);
+          }
         }
       } else {
-        fb.style.color = '#dc2626';
-        fb.textContent = '❌ Səhv cavab!';
+        fbEl.style.color = '#dc2626';
+        fbEl.textContent = '❌ Səhv cavab!';
       }
-
       setTimeout(() => loadTestQuestion(), 1100);
     };
     optsBox.appendChild(b);
   });
 }
 
-// === YARIŞMA & DOSTLAR ===
+// ================= YARIŞMA & DOSTLAR =================
 function setCommunityTab(tab) {
   state.communityTab = tab;
   document.getElementById('btnBoardTab').classList.toggle('active', tab === 'board');
@@ -1018,11 +999,10 @@ function renderCommunity() {
   const board = document.getElementById('leaderboardList');
   if (board) {
     board.innerHTML = '';
-    const sorted = [...state.users].sort((a, b) => b.xp - a.xp);
+    const sorted = [...state.users].sort((a, b) => (b.xp || 0) - (a.xp || 0));
     const medals = ['🥇', '🥈', '🥉'];
-
-    sorted.forEach((u, idx) => {
-      const isMe = u.email === state.userEmail;
+    sorted.slice(0, 50).forEach((u, idx) => {
+      const isMe = (state.userUid && u.id === state.userUid) || (u.email && u.email === state.userEmail && state.userEmail !== 'guest@dilcate.az');
       const row = document.createElement('div');
       row.className = 'dict-word-card';
       row.innerHTML = `
@@ -1030,11 +1010,11 @@ function renderCommunity() {
           <span style="font-size:20px; font-weight:700;">${medals[idx] || (idx + 1) + '.'}</span>
           <div class="avatar-btn" style="width:36px; height:36px; font-size:16px;">${u.avatar || state.icons.avatar}</div>
           <div>
-            <div class="dict-word-title">${u.name} ${isMe ? '(Siz)' : ''}</div>
-            <div class="letter-sub">${state.icons.streak} ${u.streak} gün seriya • Son giriş: ${u.lastLogin || 'İndi'}</div>
+            <div class="dict-word-title">${u.name || 'Üzv'} ${isMe ? '(Siz)' : ''}</div>
+            <div class="letter-sub">${state.icons.streak} ${u.streak || 1} gün seriya • Son giriş: ${u.lastLogin || 'İndi'}</div>
           </div>
         </div>
-        <div style="font-weight:700; color:var(--accent-pink); font-size:15px;">${state.icons.xpStat} ${u.xp} XP</div>
+        <div style="font-weight:700; color:var(--accent-pink); font-size:15px;">${state.icons.xpStat} ${u.xp || 0} XP</div>
       `;
       board.appendChild(row);
     });
@@ -1044,18 +1024,19 @@ function renderCommunity() {
   if (usersList) {
     usersList.innerHTML = '';
     state.users.forEach(u => {
-      if (u.email === state.userEmail) return;
+      const isMe = (state.userUid && u.id === state.userUid) || (u.email && u.email === state.userEmail && state.userEmail !== 'guest@dilcate.az');
+      if (isMe) return;
       const isFriend = state.friends.includes(u.id);
       const div = document.createElement('div');
       div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:var(--bg-main); padding:8px 10px; border-radius:10px; border:1px solid var(--border-color);';
       div.innerHTML = `
         <div>
-          <b>${u.avatar || state.icons.avatar} ${u.name}</b>
-          <div class="letter-sub">${state.icons.xpStat} ${u.xp} XP</div>
+          <b>${u.avatar || state.icons.avatar} ${u.name || 'Üzv'}</b>
+          <div class="letter-sub">${state.icons.xpStat} ${u.xp || 0} XP</div>
         </div>
         <div style="display:flex; gap:6px;">
           <button class="btn-soft" style="padding:4px 10px; font-size:12px;" onclick="toggleFriend('${u.id}')">
-            ${isFriend ? '✅ Dost' : '+ Dost Əlavə Et'}
+            ${isFriend ? '✅ Dost' : '+ Dost'}
           </button>
           <button class="btn-primary" style="padding:4px 10px; font-size:12px;" onclick="openChatWith('${u.id}')">
             ${state.icons.chat} Mesaj
@@ -1065,7 +1046,6 @@ function renderCommunity() {
       usersList.appendChild(div);
     });
   }
-
   renderChatBox();
 }
 
@@ -1073,49 +1053,70 @@ function toggleFriend(userId) {
   if (state.friends.includes(userId)) {
     state.friends = state.friends.filter(id => id !== userId);
     showToast('Dostluqdan çıxarıldı');
+    if (fb && state.userUid) {
+      fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { friends: fb.arrayRemove(userId) }).catch(console.warn);
+    }
   } else {
     state.friends.push(userId);
     addXP(5, 'Yeni dost əlavə edildi');
+    if (fb && state.userUid) {
+      fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { friends: fb.arrayUnion(userId) }).catch(console.warn);
+    }
   }
   saveState(false);
   renderCommunity();
 }
 
+let chatUnsub = null;
+
 function openChatWith(userId) {
   state.activeChatUserId = userId;
-  renderChatBox();
+  if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+  const f = fb;
+  if (f && f.db && state.userUid && userId) {
+    const roomId = [state.userUid, userId].sort().join('_');
+    const q = f.query(f.collection(f.db, 'chats', roomId, 'messages'), f.orderBy('createdAt', 'asc'));
+    chatUnsub = f.onSnapshot(q, (snap) => {
+      const msgs = [];
+      snap.forEach(d => {
+        const m = d.data();
+        msgs.push({ id: d.id, from: m.from, to: m.to, text: m.text, fromName: m.fromName });
+      });
+      renderChatBox(msgs);
+    });
+  } else {
+    renderChatBox();
+  }
 }
 
-function renderChatBox() {
+function renderChatBox(liveMsgs) {
   const box = document.getElementById('chatMessagesBox');
   const title = document.getElementById('chatWithTitle');
   if (!box || !title) return;
-
   const target = state.users.find(u => u.id === state.activeChatUserId) || state.users[0];
-  if (!target) return;
-  title.innerHTML = `<span data-emoji="chat">${state.icons.chat}</span> Mesajlaşma: ${target.avatar || state.icons.avatar} ${target.name}`;
-
+  if (!target) {
+    title.innerHTML = `<span data-emoji="chat">${state.icons.chat}</span> Mesajlar`;
+    box.innerHTML = `<div class="letter-sub" style="text-align:center; margin:auto;">İstifadəçi seçin</div>`;
+    return;
+  }
+  title.innerHTML = `<span data-emoji="chat">${state.icons.chat}</span> Mesajlaşma: ${target.avatar || state.icons.avatar} ${target.name || 'Üzv'}`;
   box.innerHTML = '';
-  const myId = state.userEmail || 'me';
-  const msgs = state.messages.filter(m =>
-    (m.from === myId && m.to === target.id) ||
-    (m.from === target.id && m.to === myId) ||
-    (m.to === 'me' && m.from === target.id && myId === 'guest@dilcate.az')
+
+  const msgs = liveMsgs || state.messages.filter(m =>
+    (m.from === (state.userUid || state.userEmail) && m.to === target.id) ||
+    (m.from === target.id && m.to === (state.userUid || state.userEmail))
   );
 
   if (msgs.length === 0) {
     box.innerHTML = `<div class="letter-sub" style="text-align:center; margin:auto;">Hələ mesaj yoxdur. İlk mesajı yazın! ✨</div>`;
     return;
   }
-
+  const myId = state.userUid || state.userEmail || 'me';
   msgs.forEach(m => {
-    const mine = m.from === myId || m.from === 'me';
+    const mine = m.from === myId;
     const bubble = document.createElement('div');
     bubble.style.cssText = `
-      max-width: 82%;
-      padding: 7px 11px;
-      border-radius: 12px;
-      font-size: 13px;
+      max-width: 82%; padding: 7px 11px; border-radius: 12px; font-size: 13px;
       align-self: ${mine ? 'flex-end' : 'flex-start'};
       background: ${mine ? 'var(--accent-pink)' : 'var(--bg-card)'};
       color: ${mine ? '#fff' : 'var(--text-main)'};
@@ -1127,30 +1128,32 @@ function renderChatBox() {
   box.scrollTop = box.scrollHeight;
 }
 
-function sendChatMessage() {
+async function sendChatMessage() {
   const input = document.getElementById('chatInput');
   const text = input.value.trim();
   if (!text || !state.activeChatUserId) return;
-
-  const myId = state.userEmail || 'me';
-  state.messages.push({ id: Date.now(), from: myId, to: state.activeChatUserId, text });
   input.value = '';
-  saveState(false);
-  renderChatBox();
 
-  setTimeout(() => {
-    state.messages.push({
-      id: Date.now() + 1,
-      from: state.activeChatUserId,
-      to: myId,
-      text: 'Əla! Gəlin birlikdə Koreya dilində danışaq! 화이팅! 🐻'
-    });
-    saveState(false);
-    renderChatBox();
-  }, 1000);
+  const f = fb;
+  if (f && f.db && state.userUid) {
+    const roomId = [state.userUid, state.activeChatUserId].sort().join('_');
+    try {
+      await f.addDoc(f.collection(f.db, 'chats', roomId, 'messages'), {
+        from: state.userUid,
+        to: state.activeChatUserId,
+        fromName: state.userName,
+        text,
+        createdAt: f.serverTimestamp()
+      });
+    } catch (e) {
+      showToast('❌ Mesaj göndərilmədi (Google girişi lazımdır)');
+    }
+  } else {
+    showToast('💬 Real mesaj üçün Google ilə giriş edin');
+  }
 }
 
-// === PROFİL & GİZLİ ADMIN ===
+// ================= PROFİL & ADMIN =================
 function renderProfile() {
   document.getElementById('profileGreeting').textContent = `Şəxsi Kabinet — ${state.userName}`;
   document.getElementById('streakStat').textContent = `${state.streak} gün`;
@@ -1158,7 +1161,17 @@ function renderProfile() {
   document.getElementById('learnedStat').textContent = `${state.words.filter(w => w.status === 'known').length} söz`;
   document.getElementById('tasksStat').textContent = `${state.tasksDone} tapşırıq`;
   document.getElementById('userNameInput').value = state.userName;
-  document.getElementById('authToggleBtn').textContent = state.isLoggedIn ? `👤 ${state.userEmail}` : 'Google / Mail ilə Giriş';
+
+  const authBtn = document.getElementById('authToggleBtn');
+  if (authBtn) {
+    if (state.isLoggedIn) {
+      authBtn.textContent = `🚪 Çıxış (${state.userEmail})`;
+      authBtn.onclick = logoutGoogle;
+    } else {
+      authBtn.textContent = 'Google ilə Giriş';
+      authBtn.onclick = openAuthModal;
+    }
+  }
 
   const logBox = document.getElementById('activityLogList');
   logBox.innerHTML = state.activityLog.slice(0, 12).map(line => `<div>• ${line}</div>`).join('');
@@ -1167,22 +1180,18 @@ function renderProfile() {
   if (table) {
     table.innerHTML = state.users.map(u => `
       <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--border-color); padding:4px 0;">
-        <span><b>${u.avatar || state.icons.avatar} ${u.name}</b> (${u.email})</span>
-        <span>${state.icons.xpStat} ${u.xp} XP • Son giriş: ${u.lastLogin || 'İndi'}</span>
+        <span><b>${u.avatar || state.icons.avatar} ${u.name || 'Üzv'}</b> (${u.email || ''})</span>
+        <span>${state.icons.xpStat} ${u.xp || 0} XP • Son giriş: ${u.lastLogin || 'İndi'}</span>
       </div>
     `).join('');
   }
-  updateCloudStatusUI();
 }
 
 let logoClicks = 0;
 let logoTimer = null;
 
 function handleLogoClick(e) {
-  if (state.isAdmin) {
-    openThemeCustomizer();
-    return;
-  }
+  if (state.isAdmin) { openThemeCustomizer(); return; }
   e.stopPropagation();
   logoClicks++;
   clearTimeout(logoTimer);
@@ -1202,8 +1211,8 @@ function verifyAdminPin() {
   const pin = document.getElementById('adminPinInput').value.trim();
   if (pin === '2026' || pin === 'admin') {
     state.isAdmin = true;
-    state.isLoggedIn = true;
     document.body.classList.add('admin-mode');
+    state._prevAvatar = state.avatar;
     state.avatar = ADMIN_AVATAR;
     if (state.userName === 'Qonaq') {
       state.userName = 'Admin 🦝';
@@ -1225,7 +1234,7 @@ function verifyAdminPin() {
 function exitAdminMode() {
   state.isAdmin = false;
   document.body.classList.remove('admin-mode');
-  if (state.avatar === ADMIN_AVATAR) state.avatar = GUEST_AVATAR;
+  state.avatar = state._prevAvatar || GUEST_AVATAR;
   renderAvatar(state.avatar);
   renderProfile();
   renderLesson();
@@ -1237,14 +1246,15 @@ function exitAdminMode() {
 function handleAvatarUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = ev => {
-    state.avatar = ev.target.result;
+  compressImageFile(file, 180, dataUrl => {
+    state.avatar = dataUrl;
     renderAvatar(state.avatar);
+    if (fb && state.userUid) {
+      fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { avatar: dataUrl }).catch(console.warn);
+    }
     saveState(false);
     showToast('🖼️ Profil şəkli yeniləndi!');
-  };
-  reader.readAsDataURL(file);
+  });
 }
 
 function cycleCuteAvatar() {
@@ -1255,6 +1265,9 @@ function cycleCuteAvatar() {
   const next = list[(cur + 1) % list.length] || GUEST_AVATAR;
   state.avatar = next;
   renderAvatar(next);
+  if (fb && state.userUid) {
+    fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { avatar: next }).catch(console.warn);
+  }
   saveState(false);
   showToast(`✨ Yeni avatar: ${next}`);
 }
@@ -1269,6 +1282,9 @@ function saveProfileName() {
   const val = document.getElementById('userNameInput').value.trim();
   if (val) {
     state.userName = val;
+    if (fb && state.userUid) {
+      fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { name: val }).catch(console.warn);
+    }
     saveState(false);
     renderProfile();
     renderCommunity();
@@ -1276,45 +1292,51 @@ function saveProfileName() {
   }
 }
 
-// === GİRİŞ ===
+// ================= GOOGLE GİRİŞ / ÇIXIŞ =================
 function openAuthModal() {
   document.getElementById('authModal').classList.add('open');
-  initGoogleSignIn();
 }
-function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
 
-function loginWithGoogle() {
-  if (GOOGLE_CLIENT_ID && window.google && google.accounts && google.accounts.oauth2) {
-    const client = google.accounts.oauth2.initTokenClient({
-      client_id: GOOGLE_CLIENT_ID,
-      scope: 'email profile',
-      callback: () => showToast('Google girişi tamamlandı!')
-    });
-    client.requestAccessToken();
+async function loginWithGoogle() {
+  const f = await fbReady;
+  if (!f) {
+    showToast('❌ Firebase yüklənmədi, interneti yoxlayın');
     return;
   }
-  state.isLoggedIn = true;
-  state.userName = 'Google Üzvü 🐻';
-  state.userEmail = 'member@gmail.com';
-  closeModal('authModal');
-  addXP(10, 'Google ilə giriş edildi (demo)');
-  renderProfile();
-  renderCommunity();
+  try {
+    await f.signInWithPopup(f.auth, f.provider);
+  } catch (err) {
+    console.error(err);
+    if (err.code === 'auth/popup-closed-by-user') showToast('Giriş pəncərəsi bağlandı');
+    else if (err.code === 'auth/unauthorized-domain') {
+      showToast('❌ Domen icazəli deyil! Firebase Auth → Authorized domains-ə koreanlang.github.io əlavə edin.');
+    } else {
+      showToast('❌ Google xətası: ' + (err.code || err.message));
+    }
+  }
 }
 
-function loginWithEmail() {
-  const name = document.getElementById('authName').value.trim() || 'Üzv';
-  const email = document.getElementById('authEmail').value.trim() || 'member@dilcate.az';
-  state.isLoggedIn = true;
-  state.userName = name;
-  state.userEmail = email;
-  closeModal('authModal');
-  addXP(10, 'E-poçt ilə hesaba giriş edildi');
+async function logoutGoogle() {
+  const f = await fbReady;
+  if (f) {
+    try { await f.signOut(f.auth); } catch (e) {}
+  }
+  state.isLoggedIn = false;
+  state.userUid = null;
+  state.userEmail = 'guest@dilcate.az';
+  state.userName = 'Qonaq';
+  state.avatar = GUEST_AVATAR;
+  renderAvatar(state.avatar);
   renderProfile();
   renderCommunity();
+  saveState(false);
+  showToast('🚪 Hesabdan çıxıldı');
 }
 
-// === SÖZ / DƏRS / HEKAYƏ ===
+// ================= MODAL ƏMƏLİYYATLARI =================
 function openAddWordModal() { document.getElementById('addWordModal').classList.add('open'); }
 
 function saveNewWord() {
@@ -1322,14 +1344,7 @@ function saveNewWord() {
   const meaning = document.getElementById('newWordAz').value.trim();
   const topic = document.getElementById('newWordTopic').value.trim() || 'Mövzu 1';
   if (!word) return showToast('Söz yazın!');
-
-  state.words.unshift({
-    id: Date.now(),
-    word,
-    meaning: meaning || 'İzahsız',
-    topic,
-    status: 'repeat'
-  });
+  state.words.unshift({ id: Date.now(), word, meaning: meaning || 'İzahsız', topic, status: 'repeat' });
   saveState(true);
   renderDictionary();
   closeModal('addWordModal');
@@ -1364,35 +1379,21 @@ function saveNewLesson() {
   const desc = document.getElementById('newLessonDesc').value.trim();
   const cardsRaw = document.getElementById('newLessonCards').value.trim();
   if (!title) return showToast('Dərsin başlığını yazın!');
-
   const cards = cardsRaw ? cardsRaw.split(',').map(s => s.trim()).filter(Boolean) : ['A', 'B', 'C'];
 
   if (editingLessonId) {
     const idx = state.lessons.findIndex(l => l.id === editingLessonId);
     if (idx !== -1) {
-      state.lessons[idx] = {
-        ...state.lessons[idx],
-        title,
-        desc: desc || 'Yenilənmiş dərs.',
-        cards,
-        updatedInUi: true
-      };
-      showToast(`✎ "${title}" dərsi redaktə edildi!`);
+      state.lessons[idx] = { ...state.lessons[idx], title, desc: desc || 'Yenilənmiş dərs.', cards, updatedInUi: true };
+      showToast(`✎ "${title}" redaktə edildi!`);
       editingLessonId = null;
     }
   } else {
-    const newLesson = {
-      id: 'lesson_' + Date.now(),
-      title,
-      desc: desc || 'Yeni əlavə edilmiş dərs.',
-      cards,
-      updatedInUi: true
-    };
+    const newLesson = { id: 'lesson_' + Date.now(), title, desc: desc || 'Yeni dərs.', cards, updatedInUi: true };
     state.lessons.push(newLesson);
     state.currentLessonId = newLesson.id;
     addXP(15, `Yeni dərs yaradıldı: ${title}`);
   }
-
   saveState(true);
   renderSidebar('lessons');
   renderLesson();
@@ -1404,17 +1405,13 @@ function deleteCurrentLesson() {
   if (state.lessons.length <= 1) return showToast('Ən azı 1 dərs qalmalıdır!');
   const lesson = state.lessons.find(l => l.id === state.currentLessonId);
   if (!lesson) return;
-
-  if (!state.deletedLessonIds.includes(lesson.id)) {
-    state.deletedLessonIds.push(lesson.id);
-  }
+  if (!state.deletedLessonIds.includes(lesson.id)) state.deletedLessonIds.push(lesson.id);
   state.lessons = state.lessons.filter(l => l.id !== state.currentLessonId);
   state.currentLessonId = state.lessons[0].id;
-
   saveState(true);
   renderSidebar('lessons');
   renderLesson();
-  showToast(`🗑️ "${lesson.title}" dərsi silindi!`);
+  showToast(`🗑️ "${lesson.title}" silindi!`);
 }
 
 function openAddStoryModal() {
@@ -1436,18 +1433,16 @@ function saveNewStory() {
   addXP(10, `Yeni hekayə əlavə edildi: ${title}`);
 }
 
-// === TEMA, LOQO VƏ EMOJİ ===
+// ================= TEMA / LOQO =================
 function toggleTheme() {
   state.theme = state.theme === 'day' ? 'dark' : 'day';
   document.body.classList.toggle('dark-mode', state.theme === 'dark');
   document.getElementById('themeToggleBtn').textContent = state.theme === 'day' ? '☀️' : '🌙';
-
   if (state.theme === 'dark') {
     document.documentElement.style.setProperty('--bg-main', state.customNightBg || '#13203f');
   } else {
     document.documentElement.style.setProperty('--bg-main', state.customDayBg || '#ffeaf4');
   }
-
   applyLogoForTheme();
   saveState(false);
   showToast(state.theme === 'day' ? '🌸 Gündüz rejimi' : '🌙 Gecə rejimi');
@@ -1460,27 +1455,23 @@ function openThemeCustomizer() {
   document.getElementById('customNightBg').value = state.customNightBg || '#13203f';
   document.getElementById('logoDayPath').value = state.logoDayPath || 'logo-day.png';
   document.getElementById('logoNightPath').value = state.logoNightPath || 'logo-night.png';
-
   Object.keys(baseIcons).forEach(k => {
     const inp = document.getElementById('emoji_' + k);
     if (inp) inp.value = state.icons[k] || baseIcons[k];
   });
-
   document.getElementById('themeModal').classList.add('open');
 }
 
 function handleThemeLogoUpload(e, mode) {
   const file = e.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = ev => {
-    if (mode === 'day') state.logoDayData = ev.target.result;
-    else state.logoNightData = ev.target.result;
+  compressImageFile(file, 240, dataUrl => {
+    if (mode === 'day') state.logoDayData = dataUrl;
+    else state.logoNightData = dataUrl;
     applyLogoForTheme();
     saveState(true);
     showToast(mode === 'day' ? '☀️ Gündüz loqosu yükləndi!' : '🌙 Gecə loqosu yükləndi!');
-  };
-  reader.readAsDataURL(file);
+  });
 }
 
 function applyCustomTheme() {
@@ -1500,7 +1491,6 @@ function applyCustomTheme() {
     const inp = document.getElementById('emoji_' + k);
     if (inp && inp.value.trim()) state.icons[k] = inp.value.trim();
   });
-
   if (state.icons.avatar === ADMIN_AVATAR) state.icons.avatar = GUEST_AVATAR;
 
   document.getElementById('siteTitleText').textContent = state.siteTitle;
@@ -1509,7 +1499,6 @@ function applyCustomTheme() {
   } else {
     document.documentElement.style.setProperty('--bg-main', dayBg);
   }
-
   applyIcons();
   applyLogoForTheme();
   renderProfile();
@@ -1517,10 +1506,10 @@ function applyCustomTheme() {
   renderCommunity();
   saveState(true);
   closeModal('themeModal');
-  showToast('🎨 Loqo, rənglər və emojilər yadda saxlanıldı!');
+  showToast('🎨 Loqo, rənglər və emojilər Firestore-a yazıldı!');
 }
 
-// === SƏS SİNTEZİ ===
+// ================= SƏS =================
 function speakText(text) {
   if (!('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
@@ -1532,59 +1521,3 @@ function speakText(text) {
 
 // Başlat
 initApp();
-
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signOut,
-  onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyB9MDyfWS9c6G9kdVLvgSmp-zMwSxQdafk",
-  authDomain: "dilcate-57cda.firebaseapp.com",
-  projectId: "dilcate-57cda",
-  storageBucket: "dilcate-57cda.firebasestorage.app",
-  messagingSenderId: "999069826800",
-  appId: "1:999069826800:web:ca82b4fae58fe2c1e70c35",
-  measurementId: "G-VDRCSFCG1K"
-};
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const provider = new GoogleAuthProvider();
-
-const loginBtn = document.getElementById("google-login-btn");
-const logoutBtn = document.getElementById("logout-btn");
-const userInfo = document.getElementById("user-info");
-
-if (loginBtn) {
-  loginBtn.addEventListener("click", async () => {
-    try {
-      await signInWithPopup(auth, provider);
-    } catch (error) {
-      console.error("Giriş xətası:", error);
-      alert("Xəta: " + error.message);
-    }
-  });
-}
-
-if (logoutBtn) {
-  logoutBtn.addEventListener("click", async () => {
-    await signOut(auth);
-  });
-}
-
-onAuthStateChanged(auth, (user) => {
-  if (user) {
-    if (loginBtn) loginBtn.style.display = "none";
-    if (logoutBtn) logoutBtn.style.display = "inline-block";
-    if (userInfo) userInfo.textContent = `Xoş gəldin, ${user.displayName}`;
-  } else {
-    if (loginBtn) loginBtn.style.display = "inline-block";
-    if (logoutBtn) logoutBtn.style.display = "none";
-    if (userInfo) userInfo.textContent = "";
-  }
-});
