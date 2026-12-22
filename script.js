@@ -1521,3 +1521,11 @@ function speakText(text) {
 
 // Başlat
 initApp();
+// PWA Service Worker qeydiyyatı
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' })
+      .then(() => console.log('SW qeydiyyatdan keçdi ✅'))
+      .catch(err => console.warn('SW xətası:', err));
+  });
+}
