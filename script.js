@@ -9,6 +9,10 @@ const firebaseConfig = {
   measurementId: "G-VDRCSFCG1K"
 };
 
+// ================= MÜƏLLİF VƏ İL (ƏLAQƏ BÖLMƏSİ ÜÇÜN) =================
+const SITE_CREATOR = "koreanlang";
+const SITE_YEAR = "2026";
+
 const ADMIN_AVATAR = '🦝';
 const GUEST_AVATAR = '👤';
 
@@ -61,7 +65,7 @@ let state = {
   answeredTestIds: JSON.parse(localStorage.getItem('dilcate_answered_tests')) || [],
   currentLessonId: 'elifba',
   currentStoryId: null,
-  footerPanel: 'about',
+  footerPanel: 'contact',
   dictMode: 'grid',
   dictFilter: 'all',
   flashcardIndex: 0,
@@ -76,7 +80,7 @@ let avatarClickCount = 0;
 let avatarClickTimer = null;
 let verifyPollTimer = null;
 
-// ================= FIREBASE BAŞLATMA =================
+// ================= FIREBASE =================
 let fb = null;
 let fbReadyResolve;
 const fbReady = new Promise(r => { fbReadyResolve = r; });
@@ -87,10 +91,10 @@ async function initFirebase() {
     const {
       getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
       createUserWithEmailAndPassword, signInWithEmailAndPassword,
-      sendEmailVerification, sendPasswordResetEmail, updateProfile, reload
+      sendEmailVerification, sendPasswordResetEmail, updateProfile, reload, deleteUser
     } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
     const {
-      getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc,
+      getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc,
       onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove
     } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
 
@@ -103,8 +107,8 @@ async function initFirebase() {
       app, auth, db, provider,
       signInWithPopup, onAuthStateChanged, signOut,
       createUserWithEmailAndPassword, signInWithEmailAndPassword,
-      sendEmailVerification, sendPasswordResetEmail, updateProfile, reload,
-      doc, getDoc, setDoc, updateDoc, collection, addDoc,
+      sendEmailVerification, sendPasswordResetEmail, updateProfile, reload, deleteUser,
+      doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc,
       onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove
     };
     fbReadyResolve(fb);
@@ -112,6 +116,7 @@ async function initFirebase() {
     onAuthStateChanged(auth, handleFirebaseUser);
     listenGlobalState();
     listenUsers();
+    listenGallery();
   } catch (err) {
     console.error("Firebase init xətası:", err);
     fbReadyResolve(null);
@@ -188,6 +193,7 @@ async function handleFirebaseUser(user) {
     renderAvatar(state.avatar);
     renderProfile();
     renderCommunity();
+    renderGallery();
     updateHeaderXP();
     return;
   }
@@ -273,6 +279,7 @@ async function handleFirebaseUser(user) {
   renderAvatar(state.avatar);
   renderProfile();
   renderCommunity();
+  renderGallery();
   updateHeaderXP();
   saveState(false);
 
@@ -313,6 +320,24 @@ function listenUsers() {
       if (state.footerPanel === 'projects') renderFooterPanel();
     }
   });
+}
+
+function listenGallery() {
+  if (!fb || !fb.db) return;
+  try {
+    const q = fb.query(fb.collection(fb.db, 'gallery'), fb.orderBy('createdAt', 'desc'));
+    fb.onSnapshot(q, (snap) => {
+      const arr = [];
+      snap.forEach(docSnap => {
+        const d = docSnap.data();
+        arr.push({ id: docSnap.id, ...d });
+      });
+      state.sharedImages = arr;
+      renderGallery();
+    });
+  } catch (e) {
+    console.warn('Gallery listener xətası:', e);
+  }
 }
 
 // ================= KOPYALAMA =================
@@ -550,9 +575,10 @@ function applyIcons() {
 
 // ================= ALT FOOTER =================
 function openFooterPanel(name) {
+  if (name === 'about') name = 'contact';
   state.footerPanel = name;
-  document.querySelectorAll('.star-item').forEach(li => {
-    li.classList.toggle('active', li.dataset.footerPanel === name);
+  document.querySelectorAll('.footer-h-link').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.footerPanel === name);
   });
   renderFooterPanel();
 }
@@ -560,35 +586,21 @@ function openFooterPanel(name) {
 function renderFooterPanel() {
   const box = document.getElementById('footerContentPanel');
   if (!box) return;
-  const panel = state.footerPanel || 'about';
-
+  let panel = state.footerPanel || 'contact';
   if (panel === 'about') {
-    box.innerHTML = `
-      <div class="footer-section-title">🎀 Haqqında — dilcate</div>
-      <div class="footer-text">
-        <b>dilcate</b> Koreya dilini (한글) əyləncəli və 3D çevrilən kartlarla öyrənmək üçün platformadır.
-      </div>
-      <div class="footer-badges">
-        <span class="footer-badge">🇰🇷 Hangul & TOPIK</span>
-        <span class="footer-badge">🎀 Kawaii dizayn</span>
-        <span class="footer-badge">☁️ Firebase sinxron</span>
-        <span class="footer-badge">✨ 3D Flip Kartlar</span>
-      </div>
-    `;
-  } else if (panel === 'contact') {
+    panel = 'contact';
+    state.footerPanel = 'contact';
+  }
+
+  document.querySelectorAll('.footer-h-link').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.footerPanel === panel);
+  });
+
+  if (panel === 'contact') {
     box.innerHTML = `
       <div class="footer-section-title">✦ Əlaqə</div>
-      <div class="contact-grid">
-        <div class="contact-card">
-          <b>📧 E-poçt</b>
-          <span>koreanlang@github.io</span>
-          <button class="btn-soft" onclick="copyTextSafe('koreanlang@github.io', 'E-poçt')">📋 Kopyala</button>
-        </div>
-        <div class="contact-card">
-          <b>🐙 GitHub</b>
-          <span>github.com/koreanlang/Korean-language-learn</span>
-          <button class="btn-soft" onclick="copyTextSafe('https://github.com/koreanlang/Korean-language-learn', 'GitHub')">📋 Kopyala</button>
-        </div>
+      <div class="footer-text" style="font-size:14px;">
+        Bu sayt <b>${escapeHtml(SITE_CREATOR)}</b> tərəfindən <b>${escapeHtml(SITE_YEAR)}</b>-cı ildə yaradılıb.
       </div>
     `;
   } else if (panel === 'links') {
@@ -657,10 +669,10 @@ function initApp() {
   }
   const savedLessonsCheck = JSON.parse(localStorage.getItem('dilcate_lessons') || '[]');
   const hasOldA = savedLessonsCheck.some(l => Array.isArray(l.cards) && l.cards.some(c => String(c).trim() === 'A'));
-  if (hasOldA || localStorage.getItem('dilcate_migrated_v11') !== 'yes') {
+  if (hasOldA || localStorage.getItem('dilcate_migrated_v15') !== 'yes') {
     localStorage.removeItem('dilcate_lessons');
     localStorage.removeItem('dilcate_deleted_lessons');
-    localStorage.setItem('dilcate_migrated_v11', 'yes');
+    localStorage.setItem('dilcate_migrated_v15', 'yes');
   }
 
   const saved = JSON.parse(localStorage.getItem('dilcate_user'));
@@ -674,6 +686,11 @@ function initApp() {
     state.logoDayPath = saved.logoDayPath || state.logoDayPath;
     state.logoNightPath = saved.logoNightPath || state.logoNightPath;
     state.siteTitle = saved.siteTitle || state.siteTitle;
+    if (saved.footerPanel && saved.footerPanel !== 'about') {
+      state.footerPanel = saved.footerPanel;
+    } else {
+      state.footerPanel = 'contact';
+    }
   }
 
   state.isLoggedIn = false;
@@ -797,7 +814,7 @@ function applyRemoteData(data) {
       state.currentStoryId = state.stories[0]?.id || null;
     }
   }
-  if (Array.isArray(data.sharedImages)) {
+  if (Array.isArray(data.sharedImages) && data.sharedImages.length > 0 && !state.sharedImages.length) {
     state.sharedImages = data.sharedImages;
     renderGallery();
   }
@@ -940,7 +957,7 @@ function showToast(msg) {
 
 function addXP(amount, reason) {
   if (!state.isLoggedIn) {
-    showToast('⚠️ XP qazanmaq üçün qeydiyyatdan keçin!');
+    showToast('⚠️ XP qazanmaq üçün person ikonundan qeydiyyatdan keçin!');
     openAuthModal('register');
     return;
   }
@@ -966,10 +983,13 @@ function updateHeaderXP() {
   document.getElementById('xpDisplay').textContent = state.xp;
 }
 
-// ================= AVATAR =================
+// ================= AVATAR / PERSON İKONU =================
 function handleHeaderAvatarClick(e) {
   e.stopPropagation();
-  if (!state.isLoggedIn) { openAuthModal('register'); return; }
+  if (!state.isLoggedIn) {
+    openAuthModal('register');
+    return;
+  }
   if (state.isAdmin) { switchMainTab('profile'); return; }
   avatarClickCount++;
   clearTimeout(avatarClickTimer);
@@ -1394,7 +1414,7 @@ function loadTestQuestion() {
   });
 }
 
-// ================= YARIŞMA & QALEREYA =================
+// ================= YARIŞMA & QALEREYA (GİZLİLİKLƏ) =================
 function setCommunityTab(tab) {
   state.communityTab = tab;
   document.getElementById('btnBoardTab').classList.toggle('active', tab === 'board');
@@ -1408,24 +1428,38 @@ function setCommunityTab(tab) {
   if (tab === 'gallery') renderGallery();
 }
 
+function canViewGalleryImage(img) {
+  const vis = img.visibility || 'global';
+  if (vis === 'global') return true;
+  if (!state.isLoggedIn) return false;
+  if (img.authorUid && img.authorUid === state.userUid) return true;
+  if (vis === 'friends' && img.authorUid && state.friends.includes(img.authorUid)) return true;
+  return false;
+}
+
 function renderGallery() {
   const grid = document.getElementById('galleryGrid');
   if (!grid) return;
-  if (!state.sharedImages.length) {
-    grid.innerHTML = `<div class="letter-sub" style="grid-column:1/-1; text-align:center;">Hələ şəkil yoxdur. İlk şəkli paylaş! 🎀</div>`;
+  const visible = state.sharedImages.filter(canViewGalleryImage);
+  if (!visible.length) {
+    grid.innerHTML = `<div class="letter-sub" style="grid-column:1/-1; text-align:center;">Hələ görünən şəkil yoxdur. İlk şəkli paylaş! 🎀</div>`;
     return;
   }
   grid.innerHTML = '';
-  state.sharedImages.slice(0, 24).forEach(img => {
+  visible.slice(0, 30).forEach(img => {
+    const vis = img.visibility || 'global';
+    const badge = vis === 'private' ? '🔒 Məxfi' : (vis === 'friends' ? '🤝 Dostlar' : '🌍 Global');
+    const isMine = img.authorUid && img.authorUid === state.userUid;
     const item = document.createElement('div');
     item.className = 'gallery-item';
     item.innerHTML = `
       <img src="${img.dataUrl}" alt="${escapeAttr(img.caption || '')}">
+      <div class="gallery-privacy-badge">${badge}</div>
       <div class="gallery-meta">
         <b>${escapeHtml(img.caption || 'Şəkil')}</b>
         <span class="letter-sub">${escapeHtml(img.author || 'Üzv')}</span>
         <div style="display:flex; gap:4px; flex-wrap:wrap;">
-          <button class="btn-soft" style="padding:3px 7px; font-size:11px;" onclick="useGalleryAsAvatar('${img.id}')">👤 Avatar</button>
+          ${isMine ? `<button class="btn-soft" style="padding:3px 7px; font-size:11px;" onclick="useGalleryAsAvatar('${img.id}')">👤 Avatar</button>` : ''}
         </div>
       </div>
     `;
@@ -1434,31 +1468,56 @@ function renderGallery() {
 }
 
 function uploadGalleryImage() {
+  if (!state.isLoggedIn) {
+    showToast('🎨 Şəkil paylaşmaq üçün person ikonundan qeydiyyatdan keçin!');
+    openAuthModal('register');
+    return;
+  }
   const fileInput = document.getElementById('galleryFileInput');
   const captionInput = document.getElementById('galleryCaption');
+  const privacySelect = document.getElementById('galleryPrivacy');
   const file = fileInput.files && fileInput.files[0];
   if (!file) return showToast('Şəkil seçin!');
 
-  compressImageFile(file, 320, dataUrl => {
-    const newItem = {
-      id: 'img_' + Date.now(),
-      dataUrl,
-      caption: captionInput.value.trim() || 'Cici şəkil 🎀',
-      author: state.nickname || getDisplayNameFromState() || 'Üzv'
-    };
-    state.sharedImages.unshift(newItem);
-    if (state.sharedImages.length > 20) state.sharedImages = state.sharedImages.slice(0, 20);
+  const visibility = privacySelect ? privacySelect.value : 'global';
+
+  compressImageFile(file, 320, async dataUrl => {
+    const author = state.nickname || getDisplayNameFromState() || 'Üzv';
+    const caption = captionInput.value.trim() || 'Cici şəkil 🎀';
+
+    if (fb && fb.db && state.userUid) {
+      try {
+        await fb.addDoc(fb.collection(fb.db, 'gallery'), {
+          dataUrl,
+          caption,
+          author,
+          authorUid: state.userUid,
+          visibility,
+          createdAt: fb.serverTimestamp()
+        });
+      } catch (e) {
+        console.warn('Gallery addDoc xətası:', e);
+        state.sharedImages.unshift({ id: 'img_' + Date.now(), dataUrl, caption, author, authorUid: state.userUid, visibility });
+        saveState(false);
+        renderGallery();
+      }
+    } else {
+      state.sharedImages.unshift({ id: 'img_' + Date.now(), dataUrl, caption, author, authorUid: state.userUid, visibility });
+      saveState(false);
+      renderGallery();
+    }
     fileInput.value = '';
     captionInput.value = '';
-    saveState(true);
-    renderGallery();
-    addXP(5, 'Yeni şəkil paylaşıldı');
+    addXP(5, `Şəkil paylaşıldı (${visibility === 'private' ? 'məxfi' : visibility === 'friends' ? 'dostlar' : 'global'})`);
   });
 }
 
 function useGalleryAsAvatar(imgId) {
   const img = state.sharedImages.find(i => i.id === imgId);
   if (!img) return;
+  if (img.authorUid && state.userUid && img.authorUid !== state.userUid) {
+    return showToast('Yalnız öz şəklinizi avatar edə bilərsiniz!');
+  }
   state.avatar = img.dataUrl;
   renderAvatar(state.avatar);
   saveState(false);
@@ -1497,7 +1556,7 @@ function renderCommunity() {
   if (usersList) {
     usersList.innerHTML = '';
     if (!state.isLoggedIn) {
-      usersList.innerHTML = `<div class="letter-sub" style="text-align:center;">Dost əlavə etmək üçün qeydiyyatdan keçin ✨</div>`;
+      usersList.innerHTML = `<div class="letter-sub" style="text-align:center;">Dost əlavə etmək üçün person ikonundan qeydiyyatdan keçin ✨</div>`;
     }
     state.users.forEach(u => {
       const isMe = (state.userUid && u.id === state.userUid);
@@ -1526,7 +1585,7 @@ function renderCommunity() {
 }
 
 function toggleFriend(userId) {
-  if (!state.isLoggedIn) return showToast('Əvvəlcə qeydiyyatdan keçin');
+  if (!state.isLoggedIn) return showToast('Əvvəlcə person ikonundan qeydiyyatdan keçin');
   if (state.friends.includes(userId)) {
     state.friends = state.friends.filter(id => id !== userId);
     showToast('Dostluqdan çıxarıldı');
@@ -1538,6 +1597,7 @@ function toggleFriend(userId) {
   }
   saveState(false);
   renderCommunity();
+  renderGallery();
 }
 
 let chatUnsub = null;
@@ -1616,11 +1676,11 @@ async function sendChatMessage() {
       showToast('❌ Mesaj göndərilmədi (hesaba giriş lazımdır)');
     }
   } else {
-    showToast('💬 Mesaj üçün hesaba giriş edin');
+    showToast('💬 Mesaj üçün person ikonundan hesaba giriş edin');
   }
 }
 
-// ================= PROFİL & ADMIN =================
+// ================= PROFİL & HESAB SİLMƏ =================
 function renderProfile() {
   const logged = state.isLoggedIn;
 
@@ -1634,15 +1694,12 @@ function renderProfile() {
   document.getElementById('learnedStat').textContent = `${state.words.filter(w => w.status === 'known').length} söz`;
   document.getElementById('tasksStat').textContent = `${state.tasksDone} tapşırıq`;
 
-  const headerReg = document.getElementById('headerRegisterBtn');
-  if (headerReg) headerReg.style.display = logged ? 'none' : 'inline-block';
-
-  const inlineAuthCard = document.getElementById('profileAuthCard');
+  const guestNotice = document.getElementById('guestNotice');
   const inlineVerifyCard = document.getElementById('inlineVerifyCard');
   const detailsCard = document.getElementById('profileDetailsCard');
 
   if (logged) {
-    if (inlineAuthCard) inlineAuthCard.style.display = 'none';
+    if (guestNotice) guestNotice.style.display = 'none';
     if (inlineVerifyCard) inlineVerifyCard.style.display = state.emailVerified ? 'none' : 'block';
     if (detailsCard) detailsCard.style.display = 'flex';
     if (inlineVerifyCard && !state.emailVerified) {
@@ -1652,7 +1709,7 @@ function renderProfile() {
       }
     }
   } else {
-    if (inlineAuthCard) inlineAuthCard.style.display = 'flex';
+    if (guestNotice) guestNotice.style.display = 'block';
     if (inlineVerifyCard) inlineVerifyCard.style.display = 'none';
     if (detailsCard) detailsCard.style.display = 'none';
   }
@@ -1668,11 +1725,11 @@ function renderProfile() {
   const authBtn = document.getElementById('authToggleBtn');
   if (authBtn) {
     if (logged) {
+      authBtn.style.display = 'inline-block';
       authBtn.textContent = `🚪 Çıxış (${state.userEmail})`;
       authBtn.onclick = logoutGoogle;
     } else {
-      authBtn.textContent = '📝 Qeydiyyat / Giriş';
-      authBtn.onclick = () => openAuthModal('register');
+      authBtn.style.display = 'none';
     }
   }
 
@@ -1688,6 +1745,59 @@ function renderProfile() {
       </div>
     `).join('');
   }
+}
+
+async function deleteMyAccount() {
+  if (!state.isLoggedIn) return;
+  const ok = confirm('Hesabınızı silmək istədiyinizə əminsiniz? Bütün XP, dostlar və şəxsi məlumatlar silinəcək.');
+  if (!ok) return;
+
+  const f = await fbReady;
+  const user = f && f.auth ? f.auth.currentUser : null;
+
+  try {
+    if (f && f.db && state.userUid) {
+      await f.deleteDoc(f.doc(f.db, 'users', state.userUid)).catch(() => {});
+    }
+    if (f && user) {
+      try {
+        await f.deleteUser(user);
+      } catch (err) {
+        if (err.code === 'auth/requires-recent-login') {
+          showToast('⚠️ Təhlükəsizlik üçün çıxış edib yenidən daxil olun, sonra silin.');
+          return;
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('Hesab silmə xətası:', e);
+  }
+
+  localStorage.removeItem('dilcate_user');
+  state.isLoggedIn = false;
+  state.userUid = null;
+  state.emailVerified = false;
+  state.firstName = '';
+  state.lastName = '';
+  state.birthDate = '';
+  state.nickname = '';
+  state.userName = '';
+  state.userEmail = '';
+  state.xp = 0;
+  state.streak = 1;
+  state.tasksDone = 0;
+  state.avatar = GUEST_AVATAR;
+
+  if (f && f.auth) {
+    try { await f.signOut(f.auth); } catch (e) {}
+  }
+
+  renderAvatar(state.avatar);
+  renderProfile();
+  renderCommunity();
+  renderGallery();
+  updateHeaderXP();
+  showToast('🗑️ Hesabınız silindi.');
 }
 
 let logoClicks = 0;
@@ -1768,7 +1878,8 @@ function cycleCuteAvatar() {
 function renderAvatar(val) {
   const html = val.startsWith('data:image') ? `<img src="${val}" alt="avatar">` : val;
   document.getElementById('headerAvatar').innerHTML = html;
-  document.getElementById('profileBigAvatar').innerHTML = html;
+  const pba = document.getElementById('profileBigAvatar');
+  if (pba) pba.innerHTML = html;
 }
 
 async function saveProfileDetails() {
@@ -1809,7 +1920,7 @@ async function saveProfileDetails() {
   showToast('✅ Şəxsi məlumatlar yadda saxlanıldı!');
 }
 
-// ================= GİRİŞ / QEYDİYYAT =================
+// ================= GİRİŞ / QEYDİYYAT MODALI =================
 function openAuthModal(defaultTab = 'login') {
   document.getElementById('authModal').classList.add('open');
   switchAuthTab(defaultTab);
@@ -1888,6 +1999,7 @@ async function logoutGoogle() {
   renderAvatar(state.avatar);
   renderProfile();
   renderCommunity();
+  renderGallery();
   updateHeaderXP();
   saveState(false);
   showToast('🚪 Hesabdan çıxıldı');
@@ -1956,75 +2068,6 @@ async function registerWithEmail() {
     else if (err.code === 'auth/invalid-email') setAuthMsg('❌ Gmail / E-poçt formatı yanlışdır', '#dc2626');
     else if (err.code === 'auth/weak-password') setAuthMsg('❌ Şifrə çox zəifdir', '#dc2626');
     else setAuthMsg('❌ Xəta: ' + (err.code || err.message), '#dc2626');
-  }
-}
-
-async function registerFromInline() {
-  const f = await fbReady;
-  const msgEl = document.getElementById('inlineAuthMsg');
-  const setMsg = (t, c) => { if (msgEl) { msgEl.textContent = t; msgEl.style.color = c || 'var(--text-main)'; } };
-  if (!f) return setMsg('❌ Firebase yüklənmədi', '#dc2626');
-
-  const firstName = document.getElementById('inlineRegFirstName').value.trim();
-  const lastName = document.getElementById('inlineRegLastName').value.trim();
-  const birthDate = document.getElementById('inlineRegBirthDate').value;
-  const nickname = document.getElementById('inlineRegNickname').value.trim();
-  const email = document.getElementById('inlineRegEmail').value.trim();
-  const pass = document.getElementById('inlineRegPassword').value;
-  const pass2 = document.getElementById('inlineRegPassword2').value;
-
-  if (!firstName) return setMsg('Adınızı yazın', '#dc2626');
-  if (!lastName) return setMsg('Soyadınızı yazın', '#dc2626');
-  if (!birthDate) return setMsg('Təvəllüd tarixini seçin', '#dc2626');
-  if (!nickname) return setMsg('Ləqəb yazın', '#dc2626');
-  if (!email) return setMsg('Gmail / E-poçt yazın', '#dc2626');
-  if (pass.length < 6) return setMsg('Şifrə ən azı 6 simvol olmalıdır', '#dc2626');
-  if (pass !== pass2) return setMsg('Şifrələr uyğun deyil', '#dc2626');
-
-  try {
-    setMsg('⏳ Hesab yaradılır...', '#7d4b5d');
-    const cred = await f.createUserWithEmailAndPassword(f.auth, email, pass);
-    const user = cred.user;
-
-    await f.updateProfile(user, { displayName: nickname });
-
-    state.firstName = firstName;
-    state.lastName = lastName;
-    state.birthDate = birthDate;
-    state.nickname = nickname;
-    state.userName = nickname;
-    state.userEmail = email;
-
-    await f.setDoc(f.doc(f.db, 'users', user.uid), {
-      uid: user.uid,
-      firstName,
-      lastName,
-      birthDate,
-      nickname,
-      name: nickname,
-      email,
-      avatar: GUEST_AVATAR,
-      xp: 0,
-      streak: 1,
-      tasksDone: 0,
-      lastLoginDate: new Date().toDateString(),
-      lastLogin: 'İndi',
-      friends: [],
-      answeredTestIds: [],
-      createdAt: f.serverTimestamp()
-    }, { merge: true }).catch(() => {});
-
-    await sendVerificationLink(user);
-
-    showVerifyPanel(email);
-    setMsg('✅ Qeydiyyat alındı! E-poçtunuzu təsdiqləyin.', '#16a34a');
-    showToast('✅ Qeydiyyat uğurlu! E-poçtu təsdiqləyin.');
-  } catch (err) {
-    console.error(err);
-    if (err.code === 'auth/email-already-in-use') setMsg('❌ Bu e-poçt artıq qeydiyyatdadır', '#dc2626');
-    else if (err.code === 'auth/invalid-email') setMsg('❌ Gmail / E-poçt formatı yanlışdır', '#dc2626');
-    else if (err.code === 'auth/weak-password') setMsg('❌ Şifrə çox zəifdir', '#dc2626');
-    else setMsg('❌ Xəta: ' + (err.code || err.message), '#dc2626');
   }
 }
 
