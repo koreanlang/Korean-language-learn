@@ -1,8 +1,8 @@
 [{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "az.dilcate.app",
-    "sha256_cert_fingerprints": ["AA:BB:CC:..."]
-  }
-}]
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "az.dilcate.app",
+        "sha256_cert_fingerprints": ["04:3D:81:EB:F1:DD:C8:E4:11:95:2D:CB:FB:0F:D7:10:04:18:C9:75:64:89:C6:3F:AC:A8:D9:99:72:FF:62:F1"]
+      }
+    }]
