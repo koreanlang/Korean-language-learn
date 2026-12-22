@@ -1,9 +1,11 @@
 const CLOUD_SYNC_URL_DEFAULT = "";
+const GOOGLE_CLIENT_ID_DEFAULT = "";
 
-// Lokal loqo faylları və emoji konfiqurasiyası
 const siteThemeConfig = {
-  logoDayFile: "logo-day.png",     // Layihə qovluğundakı gündüz loqosu
-  logoNightFile: "logo-night.png", // Layihə qovluğundakı gecə loqosu
+  title: "dilcate",
+  font: "Inspiration",
+  logoDayFile: "logo-day.png",
+  logoNightFile: "logo-night.png",
   icons: {
     xp: "🔥",
     community: "🏆",
@@ -96,5 +98,5 @@ const defaultUsers = [
 
 const defaultMessages = [
   { id: 1, from: 'u1', to: 'me', text: 'Salam! Hangul dərslərini bitirmisən? 🌸' },
-  { id: 2, from: 'u2', to: 'me', text: 'Yarışmada səni keçəcəm, hazır ol! 😄' }
+  { id: 2, from: 'u2', to: 'me', text: 'Yarışmada səni keçəcəm, hazır ol! 🐻' }
 ];

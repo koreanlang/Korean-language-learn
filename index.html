@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>dilcate</title>
-  <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@500;700&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+  <title>dilcate — Koreya Dili Platforması</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inspiration&family=Comfortaa:wght@500;700&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 
-<div class="app-frame">
-  <!-- HEADER -->
+<canvas id="magicDustCanvas"></canvas>
+
+<div class="app-frame" id="appFrame">
   <header class="top-bar">
-    <div class="brand" id="brandSecretTrigger" title="Loqo / Admin">
+    <div class="brand" id="brandSecretTrigger">
       <div class="logo-box" id="logoContainer" onclick="handleLogoClick(event)">
-        <!-- Lokal / Admin loqo şəkli -->
         <img id="themeLogoImg" src="logo-day.png" alt="dilcate logo" onerror="handleLogoError()">
-        <!-- Şəkil tapılmasa göstərilən ehtiyat Figma vektor loqosu -->
         <div class="logo-art" id="logoArtFallback">
           <div class="logo-art-inner">
             <div style="width: 21.94px; height: 78.25px; left: 64.98px; top: 44.73px; position: absolute; background: var(--logo-main);"></div>
@@ -57,29 +57,26 @@
       <button class="nav-btn" data-tab="dictionary" onclick="switchMainTab('dictionary')">Lüğət</button>
       <button class="nav-btn" data-tab="stories" onclick="switchMainTab('stories')">Hekayələr</button>
       <button class="nav-btn" data-tab="test" onclick="switchMainTab('test')">Test</button>
-      <button class="nav-btn" data-tab="community" onclick="switchMainTab('community')"></span>Dostlar</button>
+      <button class="nav-btn" data-tab="community" onclick="switchMainTab('community')"><span data-emoji="community">🏆</span> Dostlar</button>
     </nav>
 
     <div class="header-right">
-      <div class="xp-pill" onclick="switchMainTab('profile')" title="XP">
+      <div class="xp-pill" onclick="switchMainTab('profile')" title="Şəxsi Kabinet və XP">
         <span data-emoji="xp">🔥</span> <span id="xpDisplay">0</span> XP
       </div>
-      <div class="avatar-btn" id="headerAvatar" onclick="switchMainTab('profile')" title="Mən">
-        🐰
-      </div>
+      <div class="avatar-btn" id="headerAvatar" onclick="handleHeaderAvatarClick(event)" title="Profil (Admin girişi: 5 klik)">🐰</div>
       <button class="icon-circle" id="themeToggleBtn" onclick="toggleTheme()" title="Gecə/Gündüz Rejimi">☀️</button>
     </div>
   </header>
 
-  <!-- WORKSPACE -->
   <div class="workspace" id="workspaceGrid">
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header" id="sidebarTitle">Dərslər</div>
       <div class="sidebar-list" id="sidebarList"></div>
     </aside>
 
-    <main class="content-area">
-      <!-- 1. DƏRSLƏR -->
+    <main class="content-area" id="contentArea">
+
       <section class="view-section active" id="view-lessons">
         <div class="info-card">
           <div class="info-pill" id="lessonTitlePill">Əlifba</div>
@@ -88,14 +85,19 @@
 
         <div class="grid-board" id="lessonGrid"></div>
 
-        <div id="adminLessonBar" style="display:none; justify-content:flex-end; gap:8px; flex-wrap:wrap;">
-          <button class="btn-primary" onclick="openAddLessonModal()">+ Yeni Dərs Əlavə Et (Admin)</button>
+        <div class="lesson-nav-bar">
+          <button class="btn-soft" onclick="flipLesson(-1)">◀ Əvvəlki Dərs</button>
+          <span id="lessonPageIndicator" style="font-weight:700; font-size:13px;">1 / 5</span>
+          <button class="btn-soft" onclick="flipLesson(1)">Növbəti Dərs ▶</button>
+        </div>
+
+        <div id="adminLessonBar" class="admin-only" style="justify-content:flex-end; gap:8px; flex-wrap:wrap;">
+          <button class="btn-primary" onclick="openAddLessonModal()">+ Yeni Dərs Əlavə Et</button>
           <button class="btn-soft" onclick="openEditCurrentLessonModal()">✎ Cari Dərsi Redaktə Et</button>
           <button class="btn-soft" onclick="deleteCurrentLesson()" style="background:#dc2626; color:#fff; border-color:#991b1b;">🗑️ Dərsi Sil</button>
         </div>
       </section>
 
-      <!-- 2. LÜĞƏT -->
       <section class="view-section" id="view-dictionary">
         <div class="dict-top-bar">
           <div class="dict-switch-row">
@@ -132,25 +134,25 @@
         </div>
       </section>
 
-      <!-- 3. HEKAYƏLƏR -->
       <section class="view-section" id="view-stories">
         <div class="stories-container" id="storiesContainer"></div>
-        <div id="adminStoryBar" style="display:none; justify-content:flex-end;">
-          <button class="btn-primary" onclick="openAddStoryModal()">+ Yeni Hekayə Əlavə Et (Admin)</button>
+        <div id="adminStoryBar" class="admin-only" style="justify-content:flex-end;">
+          <button class="btn-primary" onclick="openAddStoryModal()">+ Yeni Hekayə Əlavə Et</button>
         </div>
       </section>
 
-      <!-- 4. TEST -->
       <section class="view-section" id="view-test">
         <div class="single-panel" id="testPanel">
-          <div class="info-pill" style="position:static; transform:none; align-self:center;">Bilik Testi (Avtomatik)</div>
+          <div class="info-pill" style="position:static; transform:none; align-self:center;">Bilik Testi</div>
           <h3 id="testQuestion" style="text-align:center; margin: 10px 0;">Sual yüklənir...</h3>
           <div id="testOptions" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;"></div>
           <div id="testFeedback" style="text-align:center; font-weight:700; min-height:28px; font-size:16px;"></div>
+          <div style="text-align:center; font-size:12px; color:var(--text-muted);">
+            Cavab verilən kimi avtomatik növbəti suala keçilir. Eyni sualdan təkrar XP qazanılmır.
+          </div>
         </div>
       </section>
 
-      <!-- 5. YARIŞMA & DOSTLAR -->
       <section class="view-section" id="view-community">
         <div class="single-panel">
           <div class="dict-switch-row">
@@ -170,11 +172,11 @@
             <div style="display:grid; grid-template-columns: 1fr 1.3fr; gap:14px;">
               <div style="background:var(--bg-card); border:1.5px solid var(--border-color); border-radius:14px; padding:12px;">
                 <h4 style="margin-bottom:8px;"><span data-emoji="friends">👥</span> İstifadəçilər & Dostluq</h4>
-                <div id="usersFriendList" style="display:flex; flex-direction:column; gap:8px; max-height:320px; overflow-y:auto;"></div>
+                <div id="usersFriendList" style="display:flex; flex-direction:column; gap:8px;"></div>
               </div>
               <div style="background:var(--bg-card); border:1.5px solid var(--border-color); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:8px;">
                 <h4 id="chatWithTitle"><span data-emoji="chat">💬</span> Mesajlar</h4>
-                <div id="chatMessagesBox" style="flex:1; min-height:200px; max-height:240px; overflow-y:auto; background:var(--bg-main); border:1px solid var(--border-color); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px;"></div>
+                <div id="chatMessagesBox" style="min-height:220px; background:var(--bg-main); border:1px solid var(--border-color); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px;"></div>
                 <div style="display:flex; gap:6px;">
                   <input type="text" id="chatInput" placeholder="Mesaj yazın...">
                   <button class="btn-primary" onclick="sendChatMessage()">Göndər</button>
@@ -185,14 +187,12 @@
         </div>
       </section>
 
-      <!-- 6. PROFİL / ADMIN -->
       <section class="view-section" id="view-profile">
         <div class="single-panel">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <h2 id="profileGreeting">Şəxsi Kabinet</h2>
             <div style="display:flex; gap:8px; align-items:center;">
               <button class="btn-soft" id="authToggleBtn" onclick="openAuthModal()">Google / Mail ilə Giriş</button>
-              <button class="icon-circle" id="secretLockBtn" onclick="openAdminPinModal()" title="Admin Girişi"><span data-emoji="lock">🔒</span></button>
             </div>
           </div>
 
@@ -218,19 +218,19 @@
           <div style="background:var(--bg-card); border:1.5px solid var(--border-color); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px;">
             <h4>Profil Şəkli və Şəxsi Məlumatlar</h4>
             <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-              <div class="avatar-btn" id="profileBigAvatar" style="width:64px; height:64px; font-size:28px;">🐰</div>
+              <div class="avatar-btn" id="profileBigAvatar" onclick="handleProfileAvatarClick(event)" style="width:64px; height:64px; font-size:28px;">🐰</div>
               <input type="file" id="avatarFileInput" accept="image/*" style="display:none;" onchange="handleAvatarUpload(event)">
               <button class="btn-soft" onclick="document.getElementById('avatarFileInput').click()">Şəkil Yüklə</button>
               <button class="btn-soft" onclick="cycleCuteAvatar()">🎲 Cici Avatar Dəyiş</button>
               <input type="text" id="userNameInput" placeholder="Adınız" style="max-width:180px;">
               <button class="btn-primary" onclick="saveProfileName()">Yadda Saxla</button>
             </div>
+            <div style="font-size:11.5px; color:var(--text-muted);">🦝 Yenot avatarı yalnız Admin üçündür.</div>
           </div>
 
-          <!-- ADMIN PANELİ -->
-          <div id="adminPanelBox" style="display:none; background:var(--bg-card); border:2px solid var(--accent-pink); border-radius:14px; padding:14px; flex-direction:column; gap:12px;">
+          <div id="adminPanelBox" class="admin-only" style="background:var(--bg-card); border:2px solid var(--accent-pink); border-radius:14px; padding:14px; flex-direction:column; gap:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <h4><span data-emoji="crown"></span> AİP</h4>
+              <h4><span data-emoji="crown">👑</span> Admin İdarəetmə Paneli (Məxfi)</h4>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button class="btn-primary" onclick="manualCloudSync()">☁️ Hamı üçün Sinxronlaşdır</button>
                 <button class="btn-soft" onclick="copyLessonsJsCode()">📋 lessons.js Kodunu Kopyala</button>
@@ -252,7 +252,7 @@
 
             <div style="background:var(--bg-main); border:1.5px solid var(--border-color); border-radius:10px; padding:10px;">
               <h5 style="margin-bottom:8px;"><span data-emoji="friends">👥</span> Sayta Giriş Edən İstifadəçilər (Canlı İzləmə)</h5>
-              <div id="adminUsersTable" style="font-size:12.5px; display:flex; flex-direction:column; gap:6px; max-height:160px; overflow-y:auto;"></div>
+              <div id="adminUsersTable" style="font-size:12.5px; display:flex; flex-direction:column; gap:6px;"></div>
             </div>
           </div>
 
@@ -266,10 +266,10 @@
   </div>
 </div>
 
-<!-- MODALLAR -->
 <div class="modal-overlay" id="authModal">
   <div class="modal-box">
     <h3 style="color:var(--accent-pink);">dilcate-ə Giriş / Hesab Yarat</h3>
+    <div id="googleBtnContainer"></div>
     <button class="btn-soft" style="display:flex; align-items:center; justify-content:center; gap:8px; font-size:14px;" onclick="loginWithGoogle()">
       🌐 Google ilə Sürətli Giriş
     </button>
@@ -286,7 +286,7 @@
 
 <div class="modal-overlay" id="adminPinModal">
   <div class="modal-box">
-    <h3>🔐 Admin Girişi</h3>
+    <h3>🔐 Məxfi Admin Girişi</h3>
     <p style="font-size:12.5px; color:var(--text-muted);">Şifrəni daxil edin (Default: <b>2026</b>):</p>
     <input type="password" id="adminPinInput" placeholder="Admin şifrəsi">
     <div style="display:flex; gap:8px; justify-content:flex-end;">
@@ -311,7 +311,7 @@
 
 <div class="modal-overlay" id="addLessonModal">
   <div class="modal-box">
-    <h3 id="lessonModalHeading">📚 Yeni Dərs Əlavə Et (Admin)</h3>
+    <h3 id="lessonModalHeading">📚 Yeni Dərs Əlavə Et</h3>
     <input type="text" id="newLessonTitle" placeholder="Dərsin başlığı (məs: Hangul 3)">
     <textarea id="newLessonDesc" rows="4" placeholder="Dərsin izahı..."></textarea>
     <input type="text" id="newLessonCards" placeholder="Kartlar (vergüllə: 가, 나, 다)">
@@ -324,7 +324,7 @@
 
 <div class="modal-overlay" id="addStoryModal">
   <div class="modal-box">
-    <h3>📖 Yeni Hekayə Əlavə Et (Admin)</h3>
+    <h3>📖 Yeni Hekayə Əlavə Et</h3>
     <input type="text" id="newStoryTitle" placeholder="Hekayənin başlığı">
     <textarea id="newStoryContent" rows="5" placeholder="Hekayənin mətni..."></textarea>
     <div style="display:flex; gap:8px; justify-content:flex-end;">
@@ -334,27 +334,23 @@
   </div>
 </div>
 
-<!-- TEMA, LOQO VƏ EMOJİ REDAKTORU MODALI -->
 <div class="modal-overlay" id="themeModal">
   <div class="modal-box" style="max-width:540px;">
     <h3>🎨 Loqo, Rəng və Emoji Redaktoru</h3>
-
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
       <div>
-        <label style="font-size:12.5px; font-weight:700;">☀️ Gündüz Loqosu (Lokal fayl və ya yüklə):</label>
+        <label style="font-size:12.5px; font-weight:700;">☀️ Gündüz Loqosu:</label>
         <input type="file" id="logoDayInput" accept="image/*" onchange="handleThemeLogoUpload(event, 'day')" style="margin-top:4px;">
         <input type="text" id="logoDayPath" placeholder="logo-day.png" style="margin-top:4px;">
       </div>
       <div>
-        <label style="font-size:12.5px; font-weight:700;">🌙 Gecə Loqosu (Lokal fayl və ya yüklə):</label>
+        <label style="font-size:12.5px; font-weight:700;">🌙 Gecə Loqosu:</label>
         <input type="file" id="logoNightInput" accept="image/*" onchange="handleThemeLogoUpload(event, 'night')" style="margin-top:4px;">
         <input type="text" id="logoNightPath" placeholder="logo-night.png" style="margin-top:4px;">
       </div>
     </div>
-
-    <label style="font-size:13px; font-weight:700;">Saytın Başlığı (Logo yanı):</label>
+    <label style="font-size:13px; font-weight:700;">Saytın Başlığı:</label>
     <input type="text" id="customSiteTitle" value="dilcate">
-
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
       <div>
         <label style="font-size:12px; font-weight:700;">Gündüz Fon Rəngi:</label>
@@ -365,23 +361,21 @@
         <input type="color" id="customNightBg" value="#13203f">
       </div>
     </div>
-
-    <h4 style="margin-top:6px;">😊 Emoji / İkonları Dəyişdir</h4>
+    <h4 style="margin-top:6px;">😊 Emoji / İkonlar</h4>
     <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
-      <div><label style="font-size:11.5px;">XP (🔥):</label><input type="text" id="emoji_xp"></div>
-      <div><label style="font-size:11.5px;">Yarışma (🏆):</label><input type="text" id="emoji_community"></div>
-      <div><label style="font-size:11.5px;">Seriya (🔥):</label><input type="text" id="emoji_streak"></div>
-      <div><label style="font-size:11.5px;">Ulduz (⭐):</label><input type="text" id="emoji_xpStat"></div>
-      <div><label style="font-size:11.5px;">Söz (📚):</label><input type="text" id="emoji_learned"></div>
-      <div><label style="font-size:11.5px;">Tapşırıq (📝):</label><input type="text" id="emoji_tasks"></div>
-      <div><label style="font-size:11.5px;">Kilid (🔒):</label><input type="text" id="emoji_lock"></div>
-      <div><label style="font-size:11.5px;">Tac (👑):</label><input type="text" id="emoji_crown"></div>
-      <div><label style="font-size:11.5px;">Dostlar (👥):</label><input type="text" id="emoji_friends"></div>
-      <div><label style="font-size:11.5px;">Mesaj (💬):</label><input type="text" id="emoji_chat"></div>
-      <div><label style="font-size:11.5px;">Səs (🔊):</label><input type="text" id="emoji_sound"></div>
+      <div><label style="font-size:11.5px;">XP:</label><input type="text" id="emoji_xp"></div>
+      <div><label style="font-size:11.5px;">Yarışma:</label><input type="text" id="emoji_community"></div>
+      <div><label style="font-size:11.5px;">Seriya:</label><input type="text" id="emoji_streak"></div>
+      <div><label style="font-size:11.5px;">Ulduz:</label><input type="text" id="emoji_xpStat"></div>
+      <div><label style="font-size:11.5px;">Söz:</label><input type="text" id="emoji_learned"></div>
+      <div><label style="font-size:11.5px;">Tapşırıq:</label><input type="text" id="emoji_tasks"></div>
+      <div><label style="font-size:11.5px;">Kilid:</label><input type="text" id="emoji_lock"></div>
+      <div><label style="font-size:11.5px;">Tac:</label><input type="text" id="emoji_crown"></div>
+      <div><label style="font-size:11.5px;">Dostlar:</label><input type="text" id="emoji_friends"></div>
+      <div><label style="font-size:11.5px;">Mesaj:</label><input type="text" id="emoji_chat"></div>
+      <div><label style="font-size:11.5px;">Səs:</label><input type="text" id="emoji_sound"></div>
       <div><label style="font-size:11.5px;">Default Avatar (🐰):</label><input type="text" id="emoji_avatar"></div>
     </div>
-
     <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:6px;">
       <button class="btn-soft" onclick="closeModal('themeModal')">Bağla</button>
       <button class="btn-primary" onclick="applyCustomTheme()">Tətbiq Et və Yadda Saxla</button>

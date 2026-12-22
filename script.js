@@ -1,8 +1,12 @@
 let CLOUD_SYNC_URL = localStorage.getItem('dilcate_cloud_url') || (typeof CLOUD_SYNC_URL_DEFAULT !== 'undefined' ? CLOUD_SYNC_URL_DEFAULT : '');
+let GOOGLE_CLIENT_ID = localStorage.getItem('dilcate_google_client_id') || (typeof GOOGLE_CLIENT_ID_DEFAULT !== 'undefined' ? GOOGLE_CLIENT_ID_DEFAULT : '');
+
+const ADMIN_AVATAR = '🦝';
+const GUEST_AVATAR = '🐰';
 
 const baseIcons = (typeof siteThemeConfig !== 'undefined' && siteThemeConfig.icons)
   ? { ...siteThemeConfig.icons }
-  : { xp: '🔥', community: '🏆', streak: '🔥', xpStat: '⭐', learned: '📚', tasks: '📝', lock: '🔒', crown: '👑', friends: '👥', chat: '💬', sound: '🔊', avatar: '🐰' };
+  : { xp: '🔥', community: '🏆', streak: '🔥', xpStat: '⭐', learned: '📚', tasks: '📝', lock: '🔒', crown: '👑', friends: '👥', chat: '💬', sound: '🔊', avatar: GUEST_AVATAR };
 
 let state = {
   theme: 'day',
@@ -13,7 +17,7 @@ let state = {
   xp: 40,
   streak: 1,
   tasksDone: 0,
-  avatar: baseIcons.avatar,
+  avatar: GUEST_AVATAR,
   logoDayData: '',
   logoNightData: '',
   logoDayPath: (typeof siteThemeConfig !== 'undefined' ? siteThemeConfig.logoDayFile : 'logo-day.png'),
@@ -31,6 +35,7 @@ let state = {
   users: JSON.parse(localStorage.getItem('dilcate_users')) || defaultUsers,
   friends: JSON.parse(localStorage.getItem('dilcate_friends')) || ['u1'],
   messages: JSON.parse(localStorage.getItem('dilcate_messages')) || defaultMessages,
+  answeredTestIds: JSON.parse(localStorage.getItem('dilcate_answered_tests')) || [],
   currentLessonId: 'elifba',
   currentStoryId: null,
   dictMode: 'grid',
@@ -43,6 +48,118 @@ let state = {
 
 let editingLessonId = null;
 let activeWordEl = null;
+let avatarClickCount = 0;
+let avatarClickTimer = null;
+
+// === SEHRLİ TOZ VƏ DALĞALI FON (YUMŞAQ, YAVAŞ VERSİYA) ===
+let dustParticles = [];
+let dustCtx = null;
+let dustCanvas = null;
+let dustAnimId = null;
+
+function initMagicDust() {
+  dustCanvas = document.getElementById('magicDustCanvas');
+  if (!dustCanvas) return;
+  dustCtx = dustCanvas.getContext('2d');
+  resizeDustCanvas();
+  window.addEventListener('resize', resizeDustCanvas);
+
+  const count = 28; // az sayda, göz yormayan
+  dustParticles = [];
+  for (let i = 0; i < count; i++) {
+    dustParticles.push({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      r: 0.9 + Math.random() * 1.2,
+      vx: (Math.random() - 0.5) * 0.08,
+      vy: -(0.03 + Math.random() * 0.12),
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.004 + Math.random() * 0.008,
+      waveAmp: 0.15 + Math.random() * 0.35,
+      star: Math.random() < 0.22
+    });
+  }
+  animateDust();
+}
+
+function resizeDustCanvas() {
+  if (!dustCanvas) return;
+  dustCanvas.width = window.innerWidth;
+  dustCanvas.height = window.innerHeight;
+}
+
+function animateDust() {
+  if (!dustCtx || !dustCanvas) return;
+  const w = dustCanvas.width;
+  const h = dustCanvas.height;
+  dustCtx.clearRect(0, 0, w, h);
+
+  const isDark = document.body.classList.contains('dark-mode');
+  const t = performance.now();
+
+  // 1) Çox yumşaq, yavaş dalğalı işıq lentləri (2 qat)
+  for (let layer = 0; layer < 2; layer++) {
+    const baseY = h * (0.28 + layer * 0.34);
+    dustCtx.beginPath();
+    for (let x = 0; x <= w; x += 34) {
+      const y = baseY
+        + Math.sin(x * 0.0032 + t * 0.00038 + layer * 1.8) * 34
+        + Math.cos(x * 0.0016 + t * 0.00025 + layer) * 16;
+      if (x === 0) dustCtx.moveTo(x, y);
+      else dustCtx.lineTo(x, y);
+    }
+    dustCtx.lineWidth = 18 + layer * 6;
+    dustCtx.strokeStyle = isDark
+      ? `rgba(120, 180, 255, ${0.035 + layer * 0.012})`
+      : `rgba(255, 235, 248, ${0.08 + layer * 0.015})`;
+    dustCtx.shadowColor = isDark ? 'rgba(100,170,255,0.22)' : 'rgba(255,255,255,0.35)';
+    dustCtx.shadowBlur = 14;
+    dustCtx.stroke();
+  }
+
+  // 2) Yavaş, zəif parıldayan toz hissəcikləri
+  const baseRgb = isDark ? '200, 228, 255' : '255, 250, 255';
+
+  dustParticles.forEach(p => {
+    p.phase += p.speed;
+    p.x += p.vx + Math.sin(p.phase) * p.waveAmp * 0.3;
+    p.y += p.vy;
+
+    if (p.y < -24) {
+      p.y = h + 24;
+      p.x = Math.random() * w;
+    }
+    if (p.x < -24) p.x = w + 24;
+    if (p.x > w + 24) p.x = -24;
+
+    const twinkle = 0.12 + 0.30 * (0.5 + 0.5 * Math.sin(p.phase * 1.2));
+    dustCtx.beginPath();
+    dustCtx.fillStyle = `rgba(${baseRgb}, ${twinkle.toFixed(2)})`;
+    dustCtx.shadowColor = isDark
+      ? `rgba(160,210,255,${(twinkle * 0.6).toFixed(2)})`
+      : `rgba(255,255,255,${(twinkle * 0.65).toFixed(2)})`;
+    dustCtx.shadowBlur = p.star ? 7 : 4;
+
+    if (p.star) {
+      const s = p.r * 2.2;
+      dustCtx.moveTo(p.x, p.y - s);
+      dustCtx.lineTo(p.x + s * 0.3, p.y - s * 0.3);
+      dustCtx.lineTo(p.x + s, p.y);
+      dustCtx.lineTo(p.x + s * 0.3, p.y + s * 0.3);
+      dustCtx.lineTo(p.x, p.y + s);
+      dustCtx.lineTo(p.x - s * 0.3, p.y + s * 0.3);
+      dustCtx.lineTo(p.x - s, p.y);
+      dustCtx.lineTo(p.x - s * 0.3, p.y - s * 0.3);
+      dustCtx.closePath();
+      dustCtx.fill();
+    } else {
+      dustCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      dustCtx.fill();
+    }
+  });
+
+  dustAnimId = requestAnimationFrame(animateDust);
+}
 
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
@@ -98,7 +215,6 @@ function mergeStaticStories() {
   }
 }
 
-// === LOQO VƏ EMOJİ TƏTBİQİ ===
 function applyLogoForTheme() {
   const img = document.getElementById('themeLogoImg');
   const fallback = document.getElementById('logoArtFallback');
@@ -115,7 +231,7 @@ function applyLogoForTheme() {
   };
   img.onerror = () => {
     img.style.display = 'none';
-    fallback.style.display = 'block'; // Figma fallback loqosu
+    fallback.style.display = 'block';
   };
   img.src = source;
 }
@@ -130,12 +246,37 @@ function handleLogoError() {
 function applyIcons() {
   document.querySelectorAll('[data-emoji]').forEach(el => {
     const key = el.dataset.emoji;
-    if (state.icons && state.icons[key]) {
-      el.textContent = state.icons[key];
-    }
+    if (state.icons && state.icons[key]) el.textContent = state.icons[key];
   });
-  if (state.avatar === baseIcons.avatar && state.icons.avatar) {
-    state.avatar = state.icons.avatar;
+}
+
+function initGoogleSignIn() {
+  const container = document.getElementById('googleBtnContainer');
+  if (!container) return;
+  if (GOOGLE_CLIENT_ID && window.google && google.accounts && google.accounts.id) {
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleCredentialResponse
+    });
+    google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', text: 'signin_with' });
+  }
+}
+
+function handleGoogleCredentialResponse(response) {
+  try {
+    const payload = JSON.parse(atob(response.credential.split('.')[1]));
+    state.isLoggedIn = true;
+    state.userName = payload.name || 'Google Üzvü';
+    state.userEmail = payload.email || 'google@dilcate.az';
+    if (payload.picture) state.avatar = payload.picture;
+    closeModal('authModal');
+    addXP(10, 'Google hesabı ilə giriş edildi');
+    renderAvatar(state.avatar);
+    renderProfile();
+    renderCommunity();
+    saveState(true);
+  } catch (e) {
+    showToast('Google cavabı oxunmadı');
   }
 }
 
@@ -150,9 +291,15 @@ function initApp() {
     };
   }
 
+  state.isAdmin = false;
+  document.body.classList.remove('admin-mode');
+  if (state.avatar === ADMIN_AVATAR) state.avatar = GUEST_AVATAR;
+
   mergeStaticLessons();
   mergeStaticStories();
   initWordTooltip();
+  initGoogleSignIn();
+  initMagicDust();
 
   const today = new Date().toDateString();
   if (state.lastLoginDate !== today) {
@@ -168,7 +315,7 @@ function initApp() {
   if (state.avatar && state.avatar.startsWith('data:image')) {
     renderAvatar(state.avatar);
   } else {
-    renderAvatar(state.avatar || state.icons.avatar || '🐰');
+    renderAvatar(state.avatar || state.icons.avatar || GUEST_AVATAR);
   }
 
   if (state.siteTitle) document.getElementById('siteTitleText').textContent = state.siteTitle;
@@ -197,6 +344,11 @@ function initApp() {
 
   window.addEventListener('scroll', hideWordTooltip, true);
   window.addEventListener('resize', hideWordTooltip);
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
+      openAdminPinModal();
+    }
+  });
 }
 
 function syncCurrentUserToDirectory() {
@@ -220,7 +372,12 @@ function syncCurrentUserToDirectory() {
 
 function saveState(syncCloud = true) {
   syncCurrentUserToDirectory();
-  localStorage.setItem('dilcate_user', JSON.stringify(state));
+  const safeToSave = {
+    ...state,
+    isAdmin: false,
+    avatar: (!state.isAdmin && state.avatar === ADMIN_AVATAR) ? GUEST_AVATAR : state.avatar
+  };
+  localStorage.setItem('dilcate_user', JSON.stringify(safeToSave));
   localStorage.setItem('dilcate_lessons', JSON.stringify(state.lessons));
   localStorage.setItem('dilcate_deleted_lessons', JSON.stringify(state.deletedLessonIds));
   localStorage.setItem('dilcate_words', JSON.stringify(state.words));
@@ -228,6 +385,7 @@ function saveState(syncCloud = true) {
   localStorage.setItem('dilcate_users', JSON.stringify(state.users));
   localStorage.setItem('dilcate_friends', JSON.stringify(state.friends));
   localStorage.setItem('dilcate_messages', JSON.stringify(state.messages));
+  localStorage.setItem('dilcate_answered_tests', JSON.stringify(state.answeredTestIds));
 
   if (syncCloud) {
     broadcastLocalSync();
@@ -235,7 +393,6 @@ function saveState(syncCloud = true) {
   }
 }
 
-// === CLOUD SYNC ===
 function updateCloudStatusUI() {
   const el = document.getElementById('cloudSyncStatus');
   if (!el) return;
@@ -370,7 +527,7 @@ function setupLiveSync() {
     bc.onmessage = ev => {
       if (ev.data && ev.data.type === 'SYNC') {
         applyRemoteData(ev.data.payload);
-        showToast('🔄 Dərslər / loqo yeniləndi!');
+        showToast('🔄 Yeniləndi (sinxronizasiya)!');
       }
     };
   }
@@ -396,8 +553,11 @@ function generateLessonsJsContent() {
   const cloudLine = CLOUD_SYNC_URL ? `const CLOUD_SYNC_URL_DEFAULT = "${CLOUD_SYNC_URL}";` : `const CLOUD_SYNC_URL_DEFAULT = "";`;
   return `// Avtomatik yaradılmış lessons.js faylı (${new Date().toLocaleString('az-AZ')})
 ${cloudLine}
+const GOOGLE_CLIENT_ID_DEFAULT = "${GOOGLE_CLIENT_ID || ''}";
 
 const siteThemeConfig = {
+  title: ${JSON.stringify(state.siteTitle || 'dilcate')},
+  font: "Inspiration",
   logoDayFile: ${JSON.stringify(state.logoDayPath || 'logo-day.png')},
   logoNightFile: ${JSON.stringify(state.logoNightPath || 'logo-night.png')},
   icons: ${JSON.stringify(state.icons, null, 2)}
@@ -528,6 +688,39 @@ function updateHeaderXP() {
   document.getElementById('xpDisplay').textContent = state.xp;
 }
 
+// === AVATAR KLİKİ (ADMIN GİRİŞİ: 5 KLİK) ===
+function handleHeaderAvatarClick(e) {
+  e.stopPropagation();
+  if (state.isAdmin) {
+    switchMainTab('profile');
+    return;
+  }
+  avatarClickCount++;
+  clearTimeout(avatarClickTimer);
+  if (avatarClickCount >= 5) {
+    avatarClickCount = 0;
+    openAdminPinModal();
+    return;
+  }
+  avatarClickTimer = setTimeout(() => {
+    avatarClickCount = 0;
+    switchMainTab('profile');
+  }, 450);
+}
+
+function handleProfileAvatarClick(e) {
+  e.stopPropagation();
+  if (state.isAdmin) return;
+  avatarClickCount++;
+  clearTimeout(avatarClickTimer);
+  if (avatarClickCount >= 5) {
+    avatarClickCount = 0;
+    openAdminPinModal();
+  } else {
+    avatarClickTimer = setTimeout(() => { avatarClickCount = 0; }, 450);
+  }
+}
+
 // === NAVİQASİYA ===
 function switchMainTab(tab) {
   document.querySelectorAll('.nav-btn').forEach(b => {
@@ -617,7 +810,8 @@ function renderSidebar(mode = 'lessons') {
 
 // === DƏRSLƏR ===
 function renderLesson() {
-  const lesson = state.lessons.find(l => l.id === state.currentLessonId) || state.lessons[0];
+  const idx = state.lessons.findIndex(l => l.id === state.currentLessonId);
+  const lesson = state.lessons[idx !== -1 ? idx : 0];
   if (!lesson) return;
 
   document.getElementById('lessonTitlePill').textContent = lesson.title;
@@ -637,7 +831,17 @@ function renderLesson() {
     grid.appendChild(box);
   });
 
-  document.getElementById('adminLessonBar').style.display = state.isAdmin ? 'flex' : 'none';
+  const ind = document.getElementById('lessonPageIndicator');
+  if (ind) ind.textContent = `${(idx !== -1 ? idx : 0) + 1} / ${state.lessons.length}`;
+}
+
+function flipLesson(direction) {
+  let idx = state.lessons.findIndex(l => l.id === state.currentLessonId);
+  if (idx === -1) idx = 0;
+  idx = (idx + direction + state.lessons.length) % state.lessons.length;
+  state.currentLessonId = state.lessons[idx].id;
+  renderSidebar('lessons');
+  renderLesson();
 }
 
 // === LÜĞƏT ===
@@ -748,30 +952,26 @@ function renderStories() {
       span._hideTimer = setTimeout(hideWordTooltip, 2500);
     });
   });
-
-  document.getElementById('adminStoryBar').style.display = state.isAdmin ? 'flex' : 'none';
 }
 
-// === TEST ===
-let currentTestAnswer = '';
-
+// === TEST (DOĞRU CAVAB GİZLİ, TƏKRAR XP YOXDUR) ===
 function loadTestQuestion() {
   state.testTransitioning = false;
   const pool = [
-    { q: 'Koreya əlifbası (Hangul) hansı ildə yaradılıb?', a: '1443', opts: ['1443', '1550', '1890', '1923'] },
-    { q: 'Hangul əlifbasında cəmi neçə əsas hərf var?', a: '24', opts: ['24', '40', '21', '19'] },
-    { q: '"안녕" sözü nə deməkdir?', a: 'Salam', opts: ['Salam', 'Sağ ol', 'Məktəb', 'Sevgi'] },
-    { q: 'Hangul əlifbasını hansı kral yaradıb?', a: 'Kral Böyük Seconq', opts: ['Kral Böyük Seconq', 'Kral Sejong 2', 'Kral Tanqun', 'Kral Munmu'] },
-    { q: 'Samitlərin neçəsi qoşa samitdir?', a: '5', opts: ['5', '4', '6', '3'] }
+    { id: 'q1', q: 'Koreya əlifbası (Hangul) hansı ildə yaradılıb?', correct: '1443', opts: ['1443', '1550', '1890', '1923'] },
+    { id: 'q2', q: 'Hangul əlifbasında cəmi neçə əsas hərf var?', correct: '24', opts: ['24', '40', '21', '19'] },
+    { id: 'q3', q: '"안녕" sözü nə deməkdir?', correct: 'Salam', opts: ['Salam', 'Sağ ol', 'Məktəb', 'Sevgi'] },
+    { id: 'q4', q: 'Hangul əlifbasını hansı kral yaradıb?', correct: 'Kral Böyük Seconq', opts: ['Kral Böyük Seconq', 'Kral Sejong 2', 'Kral Tanqun', 'Kral Munmu'] },
+    { id: 'q5', q: 'Samitlərin neçəsi qoşa samitdir?', correct: '5', opts: ['5', '4', '6', '3'] }
   ];
   const item = pool[Math.floor(Math.random() * pool.length)];
-  currentTestAnswer = item.a;
+  const correctAnswer = item.correct;
   document.getElementById('testQuestion').textContent = item.q;
   document.getElementById('testFeedback').textContent = '';
 
   const optsBox = document.getElementById('testOptions');
   optsBox.innerHTML = '';
-  item.opts.sort(() => Math.random() - 0.5).forEach(opt => {
+  item.opts.slice().sort(() => Math.random() - 0.5).forEach(opt => {
     const b = document.createElement('button');
     b.className = 'btn-soft';
     b.textContent = opt;
@@ -780,16 +980,25 @@ function loadTestQuestion() {
       state.testTransitioning = true;
 
       const fb = document.getElementById('testFeedback');
-      if (opt === currentTestAnswer) {
+      const alreadyAnswered = state.answeredTestIds.includes(item.id);
+      const isCorrect = opt === correctAnswer;
+
+      if (isCorrect) {
         fb.style.color = '#16a34a';
-        fb.textContent = '✅ Doğru cavab! +15 XP';
-        addXP(15, 'Test sualı düzgün cavablandırıldı');
+        if (alreadyAnswered) {
+          fb.textContent = '✅ Doğru (bu sual əvvəl cavablanıb, təkrar XP yoxdur)';
+        } else {
+          fb.textContent = '✅ Doğru cavab! +15 XP';
+          state.answeredTestIds.push(item.id);
+          saveState(false);
+          addXP(15, `Test sualı (${item.id}) düzgün cavablandırıldı`);
+        }
       } else {
         fb.style.color = '#dc2626';
-        fb.textContent = `❌ Səhv! Doğru cavab: ${currentTestAnswer}`;
+        fb.textContent = '❌ Səhv cavab!';
       }
 
-      setTimeout(() => loadTestQuestion(), 1200);
+      setTimeout(() => loadTestQuestion(), 1100);
     };
     optsBox.appendChild(b);
   });
@@ -934,14 +1143,14 @@ function sendChatMessage() {
       id: Date.now() + 1,
       from: state.activeChatUserId,
       to: myId,
-      text: 'Əla! Gəlin birlikdə Koreya dilində danışaq! 화이팅! 🌸'
+      text: 'Əla! Gəlin birlikdə Koreya dilində danışaq! 화이팅! 🐻'
     });
     saveState(false);
     renderChatBox();
   }, 1000);
 }
 
-// === PROFİL & ADMIN ===
+// === PROFİL & GİZLİ ADMIN ===
 function renderProfile() {
   document.getElementById('profileGreeting').textContent = `Şəxsi Kabinet — ${state.userName}`;
   document.getElementById('streakStat').textContent = `${state.streak} gün`;
@@ -949,7 +1158,6 @@ function renderProfile() {
   document.getElementById('learnedStat').textContent = `${state.words.filter(w => w.status === 'known').length} söz`;
   document.getElementById('tasksStat').textContent = `${state.tasksDone} tapşırıq`;
   document.getElementById('userNameInput').value = state.userName;
-  document.getElementById('adminPanelBox').style.display = state.isAdmin ? 'flex' : 'none';
   document.getElementById('authToggleBtn').textContent = state.isLoggedIn ? `👤 ${state.userEmail}` : 'Google / Mail ilə Giriş';
 
   const logBox = document.getElementById('activityLogList');
@@ -978,19 +1186,15 @@ function handleLogoClick(e) {
   e.stopPropagation();
   logoClicks++;
   clearTimeout(logoTimer);
-  if (logoClicks >= 3) {
+  if (logoClicks >= 5) {
     logoClicks = 0;
     openAdminPinModal();
   } else {
-    logoTimer = setTimeout(() => { logoClicks = 0; }, 700);
+    logoTimer = setTimeout(() => { logoClicks = 0; }, 1200);
   }
 }
 
 function openAdminPinModal() {
-  if (state.isAdmin) {
-    switchMainTab('profile');
-    return;
-  }
   document.getElementById('adminPinModal').classList.add('open');
 }
 
@@ -999,27 +1203,34 @@ function verifyAdminPin() {
   if (pin === '2026' || pin === 'admin') {
     state.isAdmin = true;
     state.isLoggedIn = true;
+    document.body.classList.add('admin-mode');
+    state.avatar = ADMIN_AVATAR;
     if (state.userName === 'Qonaq') {
-      state.userName = 'Admin';
+      state.userName = 'Admin 🦝';
       state.userEmail = 'admin@dilcate.az';
     }
     closeModal('adminPinModal');
     document.getElementById('adminPinInput').value = '';
+    renderAvatar(ADMIN_AVATAR);
     renderProfile();
     renderLesson();
     renderStories();
     switchMainTab('profile');
-    showToast(' Admin! ');
+    showToast('👑 Admin paneli açıldı! Avatar: 🦝');
   } else {
-    showToast(' Yanlış Admin şifrəsi!');
+    showToast('❌ Yanlış şifrə!');
   }
 }
 
 function exitAdminMode() {
   state.isAdmin = false;
+  document.body.classList.remove('admin-mode');
+  if (state.avatar === ADMIN_AVATAR) state.avatar = GUEST_AVATAR;
+  renderAvatar(state.avatar);
   renderProfile();
   renderLesson();
   renderStories();
+  saveState(false);
   showToast('Admin rejimindən çıxıldı');
 }
 
@@ -1036,10 +1247,12 @@ function handleAvatarUpload(e) {
   reader.readAsDataURL(file);
 }
 
-const cuteAvatars = ['🐰', '🐱', '🐻', '🦊', '🐼', '🐨', '🌸', '🌙'];
-
 function cycleCuteAvatar() {
-  const next = cuteAvatars[(cuteAvatars.indexOf(state.avatar) + 1) % cuteAvatars.length] || state.icons.avatar;
+  const list = state.isAdmin
+    ? [ADMIN_AVATAR, '🐰', '🐱', '🐻', '🦊', '🐼', '🐨', '🌸', '🌙']
+    : ['🐰', '🐱', '🐻', '🦊', '🐼', '🐨', '🌸', '🌙'];
+  const cur = list.indexOf(state.avatar);
+  const next = list[(cur + 1) % list.length] || GUEST_AVATAR;
   state.avatar = next;
   renderAvatar(next);
   saveState(false);
@@ -1064,15 +1277,27 @@ function saveProfileName() {
 }
 
 // === GİRİŞ ===
-function openAuthModal() { document.getElementById('authModal').classList.add('open'); }
+function openAuthModal() {
+  document.getElementById('authModal').classList.add('open');
+  initGoogleSignIn();
+}
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
 function loginWithGoogle() {
+  if (GOOGLE_CLIENT_ID && window.google && google.accounts && google.accounts.oauth2) {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: 'email profile',
+      callback: () => showToast('Google girişi tamamlandı!')
+    });
+    client.requestAccessToken();
+    return;
+  }
   state.isLoggedIn = true;
-  state.userName = 'Google Üzvü';
+  state.userName = 'Google Üzvü 🐻';
   state.userEmail = 'member@gmail.com';
   closeModal('authModal');
-  addXP(10, 'Google ilə giriş edildi');
+  addXP(10, 'Google ilə giriş edildi (demo)');
   renderProfile();
   renderCommunity();
 }
@@ -1112,9 +1337,9 @@ function saveNewWord() {
 }
 
 function openAddLessonModal() {
-  if (!state.isAdmin) return showToast('Yalnız Admin dərs əlavə edə bilər!');
+  if (!state.isAdmin) return;
   editingLessonId = null;
-  document.getElementById('lessonModalHeading').textContent = '📚 Yeni Dərs Əlavə Et (Admin)';
+  document.getElementById('lessonModalHeading').textContent = '📚 Yeni Dərs Əlavə Et';
   document.getElementById('newLessonTitle').value = '';
   document.getElementById('newLessonDesc').value = '';
   document.getElementById('newLessonCards').value = '';
@@ -1134,7 +1359,7 @@ function openEditCurrentLessonModal() {
 }
 
 function saveNewLesson() {
-  if (!state.isAdmin) return showToast('Yalnız Admin dərs əlavə edə bilər!');
+  if (!state.isAdmin) return;
   const title = document.getElementById('newLessonTitle').value.trim();
   const desc = document.getElementById('newLessonDesc').value.trim();
   const cardsRaw = document.getElementById('newLessonCards').value.trim();
@@ -1193,11 +1418,12 @@ function deleteCurrentLesson() {
 }
 
 function openAddStoryModal() {
-  if (!state.isAdmin) return showToast('Yalnız Admin hekayə əlavə edə bilər!');
+  if (!state.isAdmin) return;
   document.getElementById('addStoryModal').classList.add('open');
 }
 
 function saveNewStory() {
+  if (!state.isAdmin) return;
   const title = document.getElementById('newStoryTitle').value.trim() || 'Yeni Hekayə';
   const content = document.getElementById('newStoryContent').value.trim() || 'Hekayə mətni...';
   const newStory = { id: Date.now(), title, content };
@@ -1222,13 +1448,13 @@ function toggleTheme() {
     document.documentElement.style.setProperty('--bg-main', state.customDayBg || '#ffeaf4');
   }
 
-  applyLogoForTheme(); // LOQO DƏYİŞİR!
+  applyLogoForTheme();
   saveState(false);
-  showToast(state.theme === 'day' ? '🌸 Gündüz rejimi (Gündüz loqosu)' : '🌙 Gecə rejimi (Gecə loqosu)');
+  showToast(state.theme === 'day' ? '🌸 Gündüz rejimi' : '🌙 Gecə rejimi');
 }
 
 function openThemeCustomizer() {
-  if (!state.isAdmin) return showToast('Bu panel yalnız Admin üçündür!');
+  if (!state.isAdmin) return;
   document.getElementById('customSiteTitle').value = state.siteTitle || 'dilcate';
   document.getElementById('customDayBg').value = state.customDayBg || '#ffeaf4';
   document.getElementById('customNightBg').value = state.customNightBg || '#13203f';
@@ -1270,13 +1496,12 @@ function applyCustomTheme() {
   state.logoDayPath = dayPath;
   state.logoNightPath = nightPath;
 
-  // Emojiləri oxu
   Object.keys(baseIcons).forEach(k => {
     const inp = document.getElementById('emoji_' + k);
-    if (inp && inp.value.trim()) {
-      state.icons[k] = inp.value.trim();
-    }
+    if (inp && inp.value.trim()) state.icons[k] = inp.value.trim();
   });
+
+  if (state.icons.avatar === ADMIN_AVATAR) state.icons.avatar = GUEST_AVATAR;
 
   document.getElementById('siteTitleText').textContent = state.siteTitle;
   if (state.theme === 'dark') {
@@ -1291,7 +1516,6 @@ function applyCustomTheme() {
   renderLesson();
   renderCommunity();
   saveState(true);
-
   closeModal('themeModal');
   showToast('🎨 Loqo, rənglər və emojilər yadda saxlanıldı!');
 }
