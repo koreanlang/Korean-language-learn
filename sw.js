@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dilcate-v8';
+const CACHE_NAME = 'dilcate-v10';
 const ASSETS = [
   './',
   './index.html',
