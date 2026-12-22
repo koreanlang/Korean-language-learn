@@ -340,28 +340,29 @@
     </main>
   </div>
 
-  <!-- ALT FOOTER: HAQQINDA YOXDUR, ƏLAQƏ YALNIZ MÜƏLLİF + İL -->
+   <!-- ALT FOOTER: YALNIZ ÜFÜQİ LENT — ƏLAQƏ, MÜƏLLİF, COPYRIGHT, INSTAGRAM -->
   <footer class="site-footer" id="siteFooter">
-    <div class="footer-content-panel" id="footerContentPanel"></div>
+    <div class="footer-content-panel" id="footerContentPanel" style="display:none;"></div>
 
-    <div class="footer-horizontal-nav" id="footerHorizontalNav">
+    <div class="footer-horizontal-nav" id="footerHorizontalNav" style="flex-wrap:wrap; row-gap:6px; justify-content:center;">
       <span class="footer-star-sep">✦</span>
       <button class="footer-h-link active" data-footer-panel="contact" onclick="openFooterPanel('contact')">Əlaqə</button>
       <span class="footer-dots">······</span>
-      <button class="footer-h-link" data-footer-panel="links" onclick="openFooterPanel('links')">Faydalı Linklər</button>
+      <span style="font-weight:600; font-size:13px; color:var(--text-main);">
+        Bu sayt <b>koreanlang</b> tərəfindən <b>2026</b>-cı ildə yaradılıb.
+      </span>
       <span class="footer-dots">······</span>
-      <button class="footer-h-link" data-footer-panel="projects" onclick="openFooterPanel('projects')">Layihələr & Status</button>
+      <span style="font-weight:600; font-size:13px; color:var(--text-main);">
+        © 2026 dilcate — Bütün hüquqlar qorunur.
+      </span>
       <span class="footer-dots">······</span>
-      <button class="footer-h-link" data-footer-panel="guestbook" onclick="openFooterPanel('guestbook')">Qonaq Dəftəri</button>
+      <a href="https://instagram.com/koreanlang" target="_blank" rel="noopener"
+         style="font-weight:700; font-size:13px; color:var(--accent-pink); text-decoration:none;">
+        📷 Instagram
+      </a>
       <span class="footer-star-sep">✦</span>
     </div>
-
-    <div class="footer-bottom-credit">
-      <span>🎀 dilcate © 2026 — Koreya dili sevgi ilə hazırlanıb</span>
-      <span>✦ Made with 💖 & Firebase ✦</span>
-    </div>
   </footer>
-</div>
 
 <!-- MODAL: GİRİŞ / QEYDİYYAT / ŞİFRƏ BƏRPASI -->
 <div class="modal-overlay" id="authModal">

@@ -581,9 +581,24 @@ function openFooterPanel(name) {
     btn.classList.toggle('active', btn.dataset.footerPanel === name);
   });
   renderFooterPanel();
+  renderFooterStrip();
+
+  // Panel gizlidir — istifadəçiyə toast göstər ki, düymə işləyir
+  if (name === 'contact') {
+    showToast(`✦ Bu sayt ${SITE_CREATOR} tərəfindən ${SITE_YEAR}-cı ildə yaradılıb.`);
+  } else if (name === 'guestbook') {
+    showToast('✦ Qonaq dəftəri deaktivdir.');
+  } else if (name === 'links') {
+    showToast('✦ Faydalı linklər deaktivdir.');
+  } else if (name === 'projects') {
+    showToast('✦ Layihələr & Status deaktivdir.');
+  }
 }
 
 function renderFooterPanel() {
+  // Footer strip-i həmişə yenilə (panel gizli olsa belə)
+  renderFooterStrip();
+
   const box = document.getElementById('footerContentPanel');
   if (!box) return;
   let panel = state.footerPanel || 'contact';
@@ -641,6 +656,29 @@ function renderFooterPanel() {
       <div class="guestbook-list">${items || '<div class="letter-sub">Hələ qeyd yoxdur ✨</div>'}</div>
     `;
   }
+}
+
+// Footer lentindəki müəllif + ili SITE_CREATOR / SITE_YEAR-dən yeniləyir
+function renderFooterStrip() {
+  // 1) Birbaşa ID ilə (əgər HTML-də varsa)
+  const fcEl = document.getElementById('footerCreatorName');
+  const fyEl = document.getElementById('footerYear');
+  if (fcEl) fcEl.textContent = SITE_CREATOR;
+  if (fyEl) fyEl.textContent = SITE_YEAR;
+
+  // 2) Fallback: "tərəfindən ... ildə yaradılıb" mətnini tapıb <b> dəyərlərini yenilə
+  const nav = document.getElementById('footerHorizontalNav');
+  if (!nav) return;
+  nav.querySelectorAll('span').forEach(sp => {
+    const txt = sp.textContent || '';
+    if (txt.includes('tərəfindən') && txt.includes('ildə yaradılıb')) {
+      const bs = sp.querySelectorAll('b');
+      if (bs.length >= 2) {
+        bs[0].textContent = SITE_CREATOR;
+        bs[1].textContent = SITE_YEAR;
+      }
+    }
+  });
 }
 
 function addGuestbookEntry() {
