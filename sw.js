@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dilcate-v2';
+const CACHE_NAME = 'dilcate-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -28,10 +28,7 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-
   const url = new URL(event.request.url);
-
-  // Firebase, Google və xarici API sorğularına toxunmuruq
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(

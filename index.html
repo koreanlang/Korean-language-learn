@@ -79,10 +79,7 @@
     </aside>
 
     <main class="content-area" id="contentArea">
-
-      <!-- 1. DƏRSLƏR (3D Rəf + Çevrilən Kartlar) -->
       <section class="view-section active" id="view-lessons">
-        <!-- 3D Karusel / Rəf (2-ci şəkildəki kimi) -->
         <div class="shelf-wrapper">
           <div class="shelf-hint">Sürüşdürün, oxlara basın və ya karta klikləyin ✨</div>
           <div class="shelf-stage">
@@ -107,7 +104,6 @@
         </div>
       </section>
 
-      <!-- 2. LÜĞƏT (3D Çevrilən Kartlar) -->
       <section class="view-section" id="view-dictionary">
         <div class="dict-top-bar">
           <div class="dict-switch-row">
@@ -125,21 +121,17 @@
           </div>
         </div>
 
-        <!-- Söz siyahısı: hər kart 3D çevrilir -->
         <div class="dict-grid" id="dictGridContainer"></div>
 
-        <!-- Böyük Flashcard (3D Flip) -->
         <div id="dictFlashcardContainer" style="display:none; flex-direction:column; gap:14px; flex:1;">
           <div class="flip-scene" onclick="toggleBigFlashcardFlip()">
             <div class="flip-card" id="bigFlashcard">
-              <!-- Ön tərəf: Koreyaca -->
               <div class="flip-face flip-front">
                 <div class="kawaii-bow">🎀</div>
                 <div class="flashcard-topic-pill" id="fcTopic">Mövzu 1</div>
                 <div class="flashcard-word" id="fcWord">안녕</div>
                 <div class="flip-hint">🔄 Çevirmək üçün klikləyin</div>
               </div>
-              <!-- Arxa tərəf: Azərbaycanca -->
               <div class="flip-face flip-back">
                 <div class="kawaii-bow">🎀</div>
                 <div class="flashcard-topic-pill" id="fcBackTopic">Tərcümə</div>
@@ -159,7 +151,6 @@
         </div>
       </section>
 
-      <!-- 3. HEKAYƏLƏR -->
       <section class="view-section" id="view-stories">
         <div class="stories-container" id="storiesContainer"></div>
         <div id="adminStoryBar" class="admin-only" style="justify-content:flex-end;">
@@ -167,7 +158,6 @@
         </div>
       </section>
 
-      <!-- 4. TEST -->
       <section class="view-section" id="view-test">
         <div class="single-panel" id="testPanel">
           <div class="info-pill" style="position:static; transform:none; align-self:center;">Bilik Testi</div>
@@ -180,7 +170,6 @@
         </div>
       </section>
 
-      <!-- 5. YARIŞMA, DOSTLAR VƏ ŞƏKİL PAYLAŞIMI -->
       <section class="view-section" id="view-community">
         <div class="single-panel">
           <div class="dict-switch-row">
@@ -214,7 +203,6 @@
             </div>
           </div>
 
-          <!-- YENİ: Şəkil Paylaşımı & Stiker Qalereyası -->
           <div id="communityGallery" style="display:none; flex-direction:column; gap:14px;">
             <div style="background:var(--bg-card); border:1.5px solid var(--border-color); border-radius:14px; padding:14px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
               <input type="file" id="galleryFileInput" accept="image/*" style="max-width:220px;">
@@ -226,7 +214,6 @@
         </div>
       </section>
 
-      <!-- 6. PROFİL / ŞƏXSİ KABİNET -->
       <section class="view-section" id="view-profile">
         <div class="single-panel">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
@@ -308,16 +295,56 @@
       </section>
     </main>
   </div>
+
+  <!-- ================= ƏN ALT HİSSƏ: HAQQINDA, ƏLAQƏ, LİNKLƏR, QONAQ DƏFTƏRİ ================= -->
+  <footer class="site-footer" id="siteFooter">
+    <div class="footer-stars-line">
+      <span class="star-dot">✦</span>
+      <span class="star-line"></span>
+      <span class="star-dot">✦</span>
+      <span class="star-line"></span>
+      <span class="star-dot">✦</span>
+    </div>
+
+    <div class="footer-grid">
+      <div class="footer-nav-panel">
+        <div class="footer-panel-title">🎀 Bölmələr & Əlaqə</div>
+        <ul class="star-list">
+          <li class="star-item active" data-footer-panel="about" onclick="openFooterPanel('about')">
+            <span class="star-marker">✦</span> <span>Haqqında</span>
+          </li>
+          <li class="star-item" data-footer-panel="contact" onclick="openFooterPanel('contact')">
+            <span class="star-marker">✦</span> <span>Əlaqə</span>
+          </li>
+          <li class="star-item" data-footer-panel="links" onclick="openFooterPanel('links')">
+            <span class="star-marker">✦</span> <span>Faydalı Linklər</span>
+          </li>
+          <li class="star-item" data-footer-panel="projects" onclick="openFooterPanel('projects')">
+            <span class="star-marker">★</span> <span>Layihələr & Live Status</span>
+          </li>
+          <li class="star-item" data-footer-panel="guestbook" onclick="openFooterPanel('guestbook')">
+            <span class="star-marker">✦</span> <span>Qonaq Dəftəri</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="footer-content-panel" id="footerContentPanel"></div>
+    </div>
+
+    <div class="footer-bottom-credit">
+      <span>🎀 dilcate © 2026 — Koreya dili sevgi ilə hazırlanıb</span>
+      <span>✦ Made with 💖 & Firebase ✦</span>
+    </div>
+  </footer>
 </div>
 
-<!-- KÜNC ANIME/PİŞİK MASKOTU (1-ci şəkildəki kimi) -->
+<!-- KÜNC ANİME/PİŞİK MASKOTU -->
 <div class="mascot-widget" id="mascotWidget">
   <div class="mascot-bubble" id="mascotBubble">
     <div class="mascot-bubble-title">Kliklə Mochi üçün müdriklik ⭐</div>
     <div class="mascot-bubble-text" id="mascotBubbleText"></div>
   </div>
   <div class="mascot-avatar" id="mascotAvatar" onclick="clickMascot()" title="Mənə kliklə! 🐱">
-    <!-- Chibi Anime Pişik-Qız SVG -->
     <svg viewBox="0 0 120 120" width="92" height="92">
       <defs>
         <linearGradient id="hairGrad" x1="0" y1="0" x2="1" y2="1">
@@ -325,32 +352,23 @@
           <stop offset="100%" stop-color="#ff6f91"/>
         </linearGradient>
       </defs>
-      <!-- Paltar -->
       <path d="M30 114 Q60 90 90 114 Z" fill="#fff4fa" stroke="#8c4a62" stroke-width="2"/>
       <path d="M52 104 Q60 114 68 104" fill="none" stroke="#d95b86" stroke-width="2"/>
-      <!-- Saç arxası -->
       <path d="M22 66 Q16 96 28 104 Q36 84 34 66 Z" fill="url(#hairGrad)"/>
       <path d="M98 66 Q104 96 92 104 Q84 84 86 66 Z" fill="url(#hairGrad)"/>
-      <!-- Baş -->
       <circle cx="60" cy="58" r="31" fill="#ffe0d1" stroke="#8c4a62" stroke-width="2"/>
-      <!-- Pişik qulaqları -->
       <polygon points="34,40 42,16 56,34" fill="url(#hairGrad)" stroke="#8c4a62" stroke-width="2"/>
       <polygon points="86,40 78,16 64,34" fill="url(#hairGrad)" stroke="#8c4a62" stroke-width="2"/>
       <polygon points="39,36 43,24 51,34" fill="#ffd6e8"/>
       <polygon points="81,36 77,24 69,34" fill="#ffd6e8"/>
-      <!-- Saç önü -->
       <path d="M28 54 Q36 26 60 26 Q84 26 92 54 Q78 44 68 38 Q60 48 52 38 Q42 44 28 54 Z" fill="url(#hairGrad)" stroke="#8c4a62" stroke-width="2"/>
-      <!-- Gözlər -->
       <ellipse cx="47" cy="60" rx="5" ry="6.5" fill="#4a2533"/>
       <ellipse cx="73" cy="60" rx="5" ry="6.5" fill="#4a2533"/>
       <circle cx="45" cy="58" r="2" fill="#fff"/>
       <circle cx="71" cy="58" r="2" fill="#fff"/>
-      <!-- Yanaq -->
       <ellipse cx="40" cy="68" rx="4.5" ry="2.5" fill="#ff9ebb" opacity="0.7"/>
       <ellipse cx="80" cy="68" rx="4.5" ry="2.5" fill="#ff9ebb" opacity="0.7"/>
-      <!-- Ağız -->
       <path d="M56 69 Q60 74 64 69" fill="none" stroke="#8c4a62" stroke-width="2" stroke-linecap="round"/>
-      <!-- Bantik -->
       <path d="M78 28 L90 20 L88 34 Z M78 28 L68 22 L70 34 Z" fill="#d95b86" stroke="#8c4a62" stroke-width="1.5"/>
       <circle cx="78" cy="28" r="3" fill="#ffd6e8"/>
     </svg>

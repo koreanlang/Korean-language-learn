@@ -1,4 +1,3 @@
-// ================= FIREBASE KONFİQURASİYASI =================
 const firebaseConfig = {
   apiKey: "AIzaSyB9MDyfWS9c6G9kdVLvgSmp-zMwSxQdafk",
   authDomain: "dilcate-57cda.firebaseapp.com",
@@ -28,6 +27,8 @@ let state = {
   tasksDone: 0,
   avatar: GUEST_AVATAR,
   _prevAvatar: GUEST_AVATAR,
+  mascotStyle: 0,
+  mascotCustomImg: '',
   logoDayData: '',
   logoNightData: '',
   logoDayPath: (typeof siteThemeConfig !== 'undefined' ? siteThemeConfig.logoDayFile : 'logo-day.png'),
@@ -45,9 +46,14 @@ let state = {
   users: JSON.parse(localStorage.getItem('dilcate_users')) || defaultUsers,
   friends: JSON.parse(localStorage.getItem('dilcate_friends')) || [],
   messages: JSON.parse(localStorage.getItem('dilcate_messages')) || [],
+  sharedImages: JSON.parse(localStorage.getItem('dilcate_shared_images')) || [],
+  guestbook: JSON.parse(localStorage.getItem('dilcate_guestbook')) || [
+    { id: 'gb1', name: 'Mochi 🐱', text: '안녕! dilcate saytına xoş gəlmisən! 🎀', time: 'Demo' }
+  ],
   answeredTestIds: JSON.parse(localStorage.getItem('dilcate_answered_tests')) || [],
   currentLessonId: 'elifba',
   currentStoryId: null,
+  footerPanel: 'about',
   dictMode: 'grid',
   dictFilter: 'all',
   flashcardIndex: 0,
@@ -57,11 +63,12 @@ let state = {
 };
 
 let editingLessonId = null;
+let editingLessonImageData = '';
 let activeWordEl = null;
 let avatarClickCount = 0;
 let avatarClickTimer = null;
 
-// ================= FIREBASE YÜKLƏMƏSİ =================
+// ================= FIREBASE =================
 let fb = null;
 let fbReadyResolve;
 const fbReady = new Promise(r => { fbReadyResolve = r; });
@@ -104,7 +111,6 @@ async function handleFirebaseUser(user) {
     renderCommunity();
     return;
   }
-
   state.isLoggedIn = true;
   state.userUid = user.uid;
   state.userEmail = user.email || '';
@@ -118,17 +124,11 @@ async function handleFirebaseUser(user) {
 
     if (!snap.exists()) {
       const newDoc = {
-        uid: user.uid,
-        name: state.userName,
-        email: state.userEmail,
+        uid: user.uid, name: state.userName, email: state.userEmail,
         avatar: user.photoURL || GUEST_AVATAR,
-        xp: state.xp || 40,
-        streak: state.streak || 1,
-        tasksDone: 0,
-        lastLoginDate: today,
-        lastLogin: nowStr,
-        friends: [],
-        answeredTestIds: state.answeredTestIds || [],
+        xp: state.xp || 40, streak: state.streak || 1, tasksDone: 0,
+        lastLoginDate: today, lastLogin: nowStr,
+        friends: [], answeredTestIds: state.answeredTestIds || [],
         createdAt: fb.serverTimestamp()
       };
       await fb.setDoc(uRef, newDoc);
@@ -148,12 +148,9 @@ async function handleFirebaseUser(user) {
         state.lastLoginDate = today;
         state.activityLog.unshift(`${today} — Gündəlik giriş bonusu (+10 XP)`);
         await fb.updateDoc(uRef, {
-          streak: state.streak,
-          xp: fb.increment(10),
-          lastLoginDate: today,
-          lastLogin: nowStr,
-          name: state.userName,
-          avatar: state.avatar
+          streak: state.streak, xp: fb.increment(10),
+          lastLoginDate: today, lastLogin: nowStr,
+          name: state.userName, avatar: state.avatar
         });
       } else {
         await fb.updateDoc(uRef, { lastLogin: nowStr });
@@ -172,7 +169,6 @@ async function handleFirebaseUser(user) {
   showToast(`👋 Xoş gəldiniz, ${state.userName}!`);
 }
 
-// ================= FIRESTORE CANLI LİSTENERLƏR =================
 function listenGlobalState() {
   if (!fb || !fb.db) return;
   fb.onSnapshot(fb.doc(fb.db, 'globalState', 'main'), (snap) => {
@@ -196,11 +192,12 @@ function listenUsers() {
       state.users = arr;
       renderCommunity();
       renderProfile();
+      if (state.footerPanel === 'projects') renderFooterPanel();
     }
   });
 }
 
-// ================= SEHRLİ TOZ (YUMŞAQ) =================
+// ================= SEHRLİ TOZ =================
 let dustParticles = [];
 let dustCtx = null;
 let dustCanvas = null;
@@ -397,16 +394,228 @@ function applyIcons() {
   });
 }
 
+// ================= MASKOT =================
+const MASCOT_TIPS = [
+  "안녕 (Annyeong) — Salam! Hər gün 5 dəqiqə təkrar etsən, Koreya dilini tez öyrənərsən 🐱",
+  "ㅎ + ㅏ + ㄴ = 한! Hangul hecaları blok şəklində yazılır 🎀",
+  "감사합니다 (Gamsahamnida) — Təşəkkür edirəm! ✨",
+  "사랑해요 (Saranghaeyo) — Səni sevirəm! 💖",
+  "Unutma: səhər 3 dərs, axşam 3 kart təkrarı = 100% yaddaş 🧠⭐"
+];
+
+function initMascot() {
+  const el = document.getElementById('mascotBubbleText');
+  if (el) el.textContent = MASCOT_TIPS[0];
+  applyMascotVisual();
+}
+
+function applyMascotVisual() {
+  const box = document.getElementById('mascotAvatar');
+  if (!box) return;
+  if (state.mascotCustomImg) {
+    box.innerHTML = `<img src="${state.mascotCustomImg}" alt="Mascot">`;
+  }
+}
+
+function clickMascot() {
+  const bubble = document.getElementById('mascotBubble');
+  const text = document.getElementById('mascotBubbleText');
+  if (!bubble || !text) return;
+  const tip = MASCOT_TIPS[Math.floor(Math.random() * MASCOT_TIPS.length)];
+  text.textContent = tip;
+  bubble.classList.add('show');
+  speakText(tip.split('—')[0]);
+  clearTimeout(window._mascotTimer);
+  window._mascotTimer = setTimeout(() => bubble.classList.remove('show'), 4500);
+}
+
+function cycleMascotStyle() {
+  state.mascotStyle = (state.mascotStyle + 1) % 3;
+  state.mascotCustomImg = '';
+  const box = document.getElementById('mascotAvatar');
+  if (box) {
+    if (state.mascotStyle === 0) {
+      box.innerHTML = `<svg viewBox="0 0 120 120" width="92" height="92"><circle cx="60" cy="60" r="40" fill="#ffe0d1" stroke="#8c4a62" stroke-width="2"/><polygon points="32,42 42,16 56,36" fill="#ffb347" stroke="#8c4a62" stroke-width="2"/><polygon points="88,42 78,16 64,36" fill="#ffb347" stroke="#8c4a62" stroke-width="2"/><circle cx="46" cy="58" r="4.5" fill="#4a2533"/><circle cx="74" cy="58" r="4.5" fill="#4a2533"/><path d="M55 68 Q60 74 65 68" fill="none" stroke="#8c4a62" stroke-width="2"/></svg>`;
+    } else if (state.mascotStyle === 1) {
+      box.innerHTML = `<span style="font-size:48px;">🐱🎀</span>`;
+    } else {
+      box.innerHTML = `<span style="font-size:48px;">😻✨</span>`;
+    }
+  }
+  saveState(false);
+  showToast('🐱 Maskot dəyişdirildi!');
+}
+
+function handleMascotUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  compressImageFile(file, 220, dataUrl => {
+    state.mascotCustomImg = dataUrl;
+    applyMascotVisual();
+    saveState(false);
+    showToast('🖼️ Maskot şəkli yükləndi!');
+  });
+}
+
+// ================= ALT FOOTER PANELLƏRİ =================
+function openFooterPanel(name) {
+  state.footerPanel = name;
+  document.querySelectorAll('.star-item').forEach(li => {
+    li.classList.toggle('active', li.dataset.footerPanel === name);
+  });
+  renderFooterPanel();
+}
+
+function renderFooterPanel() {
+  const box = document.getElementById('footerContentPanel');
+  if (!box) return;
+  const panel = state.footerPanel || 'about';
+
+  if (panel === 'about') {
+    box.innerHTML = `
+      <div class="footer-section-title">🎀 Haqqında — dilcate</div>
+      <div class="footer-text">
+        <b>dilcate</b> Koreya dilini (Hangul) əyləncəli, cici və 3D çevrilən kartlarla öyrənmək üçün hazırlanmış platformadır.
+        Burada əlifba, lüğət, hekayələr, testlər, XP yarışması, dostluq, mesajlaşma və şəkil paylaşımı mövcuddur.
+      </div>
+      <div class="footer-badges">
+        <span class="footer-badge">🇰🇷 Hangul & TOPIK hazırlığı</span>
+        <span class="footer-badge">🎀 Kawaii dizayn</span>
+        <span class="footer-badge">☁️ Firebase sinxron</span>
+        <span class="footer-badge">✨ 3D Flip Kartlar</span>
+      </div>
+    `;
+  } else if (panel === 'contact') {
+    box.innerHTML = `
+      <div class="footer-section-title">✦ Əlaqə</div>
+      <div class="footer-text">Sual, təklif və ya əməkdaşlıq üçün bizimlə əlaqə saxlayın:</div>
+      <div class="contact-grid">
+        <div class="contact-card">
+          <b>📧 E-poçt</b>
+          <span>koreanlang@github.io</span>
+          <button class="btn-soft" onclick="copyContactText('koreanlang@github.io')">📋 Kopyala</button>
+        </div>
+        <div class="contact-card">
+          <b>🐙 GitHub</b>
+          <span>github.com/koreanlang/Korean-language-learn</span>
+          <button class="btn-soft" onclick="copyContactText('https://github.com/koreanlang/Korean-language-learn')">📋 Linki Kopyala</button>
+        </div>
+        <div class="contact-card">
+          <b>🎀 Instagram / Sosial</b>
+          <span>@dilcate.az</span>
+          <button class="btn-soft" onclick="copyContactText('@dilcate.az')">📋 Kopyala</button>
+        </div>
+      </div>
+    `;
+  } else if (panel === 'links') {
+    box.innerHTML = `
+      <div class="footer-section-title">✦ Faydalı Koreya Dili Linkləri</div>
+      <div class="links-grid">
+        <div class="link-card">
+          <b>📚 TOPIK Rəsmi</b>
+          <span>topik.go.kr — Koreya dili imtahanı</span>
+          <a href="https://www.topik.go.kr" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a>
+        </div>
+        <div class="link-card">
+          <b>🔤 Naver Lüğət</b>
+          <span>dict.naver.com — Koreyaca izahlı lüğət</span>
+          <a href="https://dict.naver.com" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a>
+        </div>
+        <div class="link-card">
+          <b>🤖 Papago Tərcümə</b>
+          <span>papago.naver.com — AI tərcüməçi</span>
+          <a href="https://papago.naver.com" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a>
+        </div>
+        <div class="link-card">
+          <b>🎓 HowToStudyKorean</b>
+          <span>howtostudykorean.com — dərslər</span>
+          <a href="https://www.howtostudykorean.com" target="_blank" rel="noopener"><button class="btn-primary">Aç ↗</button></a>
+        </div>
+      </div>
+    `;
+  } else if (panel === 'projects') {
+    const onlineUsers = state.users.length || 1;
+    const knownWords = state.words.filter(w => w.status === 'known').length;
+    const now = new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
+    box.innerHTML = `
+      <div class="footer-section-title">★ Layihələr & Live Status</div>
+      <div class="links-grid">
+        <div class="link-card">
+          <b>📡 Live Status</b>
+          <span>Sayt aktivdir • Vaxt: ${now}</span>
+          <span class="letter-sub">Qeydiyyatlı istifadəçi: ${onlineUsers}</span>
+        </div>
+        <div class="link-card">
+          <b>📖 Öyrənilən sözlər</b>
+          <span>${knownWords} / ${state.words.length} söz mənimsənilib</span>
+          <span class="letter-sub">Ümumi dərs: ${state.lessons.length}</span>
+        </div>
+        <div class="link-card">
+          <b>🌤️ Seul / Bakı Hava & Studiya</b>
+          <span>Seul: 18°C ☁️ • Bakı: 22°C ☀️</span>
+          <span class="letter-sub">Hər gün 10 dəqiqə oxu! 🎀</span>
+        </div>
+        <div class="link-card">
+          <b>🚀 Layihələr</b>
+          <span>• dilcate PWA (Android APK hazır)</span>
+          <span>• 3D Kart & Rəf sistemi</span>
+          <span>• Mochi Maskot & Şəkil Qalereyası</span>
+        </div>
+      </div>
+    `;
+  } else if (panel === 'guestbook') {
+    const items = (state.guestbook || []).slice(0, 20).map(g => `
+      <div class="guestbook-item">
+        <b>${escapeHtml(g.name || 'Qonaq')}</b> <span class="letter-sub">(${escapeHtml(g.time || '')})</span><br>
+        ${escapeHtml(g.text || '')}
+      </div>
+    `).join('');
+
+    box.innerHTML = `
+      <div class="footer-section-title">✦ Qonaq Dəftəri</div>
+      <div class="footer-text">Sayt haqqında ürək sözlərinizi yazın! 🎀</div>
+      <div class="guestbook-form">
+        <input type="text" id="guestbookName" placeholder="Adınız" style="max-width:160px;">
+        <input type="text" id="guestbookText" placeholder="Mesajınız..." style="flex:1; min-width:160px;">
+        <button class="btn-primary" onclick="addGuestbookEntry()">Göndər</button>
+      </div>
+      <div class="guestbook-list">${items || '<div class="letter-sub">Hələ qeyd yoxdur ✨</div>'}</div>
+    `;
+  }
+}
+
+function addGuestbookEntry() {
+  const nameInput = document.getElementById('guestbookName');
+  const textInput = document.getElementById('guestbookText');
+  const text = textInput ? textInput.value.trim() : '';
+  if (!text) return showToast('Mesaj yazın!');
+  const name = (nameInput && nameInput.value.trim()) || state.userName || 'Qonaq';
+
+  const entry = {
+    id: 'gb_' + Date.now(),
+    name,
+    text,
+    time: new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' })
+  };
+  state.guestbook.unshift(entry);
+  if (state.guestbook.length > 30) state.guestbook = state.guestbook.slice(0, 30);
+  saveState(true);
+  renderFooterPanel();
+  addXP(3, 'Qonaq dəftərinə qeyd yazıldı');
+}
+
+function copyContactText(text) {
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('📋 Kopyalandı: ' + text);
+  }).catch(() => showToast('Kopyalanmadı'));
+}
+
 // ================= BAŞLATMA =================
 function initApp() {
   const saved = JSON.parse(localStorage.getItem('dilcate_user'));
   if (saved) {
     state = {
-      ...state,
-      ...saved,
-      isAdmin: false,
-      isLoggedIn: false,
-      userUid: null,
+      ...state, ...saved, isAdmin: false, isLoggedIn: false, userUid: null,
       icons: { ...baseIcons, ...(saved.icons || {}) }
     };
   }
@@ -418,9 +627,8 @@ function initApp() {
   mergeStaticStories();
   initWordTooltip();
   initMagicDust();
+  initMascot();
   initFirebase();
-
-  syncCurrentUserToDirectory();
 
   if (state.avatar && state.avatar.startsWith('data:image')) renderAvatar(state.avatar);
   else renderAvatar(state.avatar || state.icons.avatar || GUEST_AVATAR);
@@ -435,7 +643,6 @@ function initApp() {
 
   applyIcons();
   applyLogoForTheme();
-
   renderSidebar('lessons');
   renderLesson();
   renderDictionary();
@@ -443,6 +650,8 @@ function initApp() {
   loadTestQuestion();
   renderProfile();
   renderCommunity();
+  renderGallery();
+  renderFooterPanel();
   updateHeaderXP();
 
   window.addEventListener('scroll', hideWordTooltip, true);
@@ -453,7 +662,7 @@ function initApp() {
 }
 
 function syncCurrentUserToDirectory() {
-  if (state.userUid) return; // Firestore idarə edir
+  if (state.userUid) return;
   const nowStr = 'Bugün ' + new Date().toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
   const existing = state.users.find(u => u.email === state.userEmail);
   if (existing) {
@@ -468,10 +677,7 @@ function syncCurrentUserToDirectory() {
 function saveState(syncCloud = true) {
   syncCurrentUserToDirectory();
   const safeToSave = {
-    ...state,
-    isAdmin: false,
-    isLoggedIn: false,
-    userUid: null,
+    ...state, isAdmin: false, isLoggedIn: false, userUid: null,
     avatar: (!state.isAdmin && state.avatar === ADMIN_AVATAR) ? GUEST_AVATAR : state.avatar
   };
   localStorage.setItem('dilcate_user', JSON.stringify(safeToSave));
@@ -482,20 +688,22 @@ function saveState(syncCloud = true) {
   localStorage.setItem('dilcate_users', JSON.stringify(state.users));
   localStorage.setItem('dilcate_friends', JSON.stringify(state.friends));
   localStorage.setItem('dilcate_messages', JSON.stringify(state.messages));
+  localStorage.setItem('dilcate_shared_images', JSON.stringify(state.sharedImages));
+  localStorage.setItem('dilcate_guestbook', JSON.stringify(state.guestbook));
   localStorage.setItem('dilcate_answered_tests', JSON.stringify(state.answeredTestIds));
 
-  if (syncCloud && state.isAdmin) {
-    syncToCloud();
-  }
+  if (syncCloud && state.isAdmin) syncToCloud();
 }
 
-// ================= FIRESTORE QLOBAL SİNXRONİZASİYA =================
+// ================= FIRESTORE SİNXRON =================
 async function syncToCloud() {
   const payload = {
     lessons: state.lessons,
     deletedLessonIds: state.deletedLessonIds,
     words: state.words,
     stories: state.stories,
+    sharedImages: state.sharedImages,
+    guestbook: state.guestbook,
     logoDayData: state.logoDayData,
     logoNightData: state.logoNightData,
     logoDayPath: state.logoDayPath,
@@ -506,7 +714,6 @@ async function syncToCloud() {
     customNightBg: state.customNightBg,
     updatedAt: Date.now()
   };
-  localStorage.setItem('dilcate_global_cache', JSON.stringify(payload));
   const f = await fbReady;
   if (f && f.db) {
     try {
@@ -537,6 +744,14 @@ function applyRemoteData(data) {
       state.currentStoryId = state.stories[0]?.id || null;
     }
   }
+  if (Array.isArray(data.sharedImages)) {
+    state.sharedImages = data.sharedImages;
+    renderGallery();
+  }
+  if (Array.isArray(data.guestbook)) {
+    state.guestbook = data.guestbook;
+    if (state.footerPanel === 'guestbook') renderFooterPanel();
+  }
   if (data.logoDayData) state.logoDayData = data.logoDayData;
   if (data.logoNightData) state.logoNightData = data.logoNightData;
   if (data.logoDayPath) state.logoDayPath = data.logoDayPath;
@@ -547,20 +762,17 @@ function applyRemoteData(data) {
     const st = document.getElementById('siteTitleText');
     if (st) st.textContent = data.siteTitle;
   }
-  if (data.customDayBg) state.customDayBg = data.customDayBg;
-  if (data.customNightBg) state.customNightBg = data.customNightBg;
-
   applyIcons();
   applyLogoForTheme();
 
   if (!state.lessons.find(l => l.id === state.currentLessonId)) {
     state.currentLessonId = state.lessons[0]?.id || 'elifba';
   }
-
   localStorage.setItem('dilcate_lessons', JSON.stringify(state.lessons));
-  localStorage.setItem('dilcate_deleted_lessons', JSON.stringify(state.deletedLessonIds));
   localStorage.setItem('dilcate_words', JSON.stringify(state.words));
   localStorage.setItem('dilcate_stories', JSON.stringify(state.stories));
+  localStorage.setItem('dilcate_shared_images', JSON.stringify(state.sharedImages));
+  localStorage.setItem('dilcate_guestbook', JSON.stringify(state.guestbook));
 
   renderSidebar('lessons');
   renderLesson();
@@ -624,8 +836,6 @@ function getTranslation(word) {
   for (const w of state.words) {
     if (!w || !w.word) continue;
     if (w.word.toLowerCase() === key) return w.meaning || w.word;
-    const baseMeaning = String(w.meaning || '').split('(')[0].trim().toLowerCase();
-    if (baseMeaning && baseMeaning === key) return `${w.word} — ${w.meaning}`;
   }
   return '';
 }
@@ -686,7 +896,6 @@ function addXP(amount, reason) {
   renderCommunity();
   saveState(false);
 
-  // Firestore-a yaz
   if (fb && fb.db && state.userUid) {
     fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), {
       xp: fb.increment(amount),
@@ -700,7 +909,7 @@ function updateHeaderXP() {
   document.getElementById('xpDisplay').textContent = state.xp;
 }
 
-// ================= AVATAR (ADMIN 5 KLİK) =================
+// ================= AVATAR =================
 function handleHeaderAvatarClick(e) {
   e.stopPropagation();
   if (state.isAdmin) { switchMainTab('profile'); return; }
@@ -766,7 +975,6 @@ function switchMainTab(tab) {
   if (tab === 'community') renderCommunity();
 }
 
-// ================= SIDEBAR =================
 function renderSidebar(mode = 'lessons') {
   const list = document.getElementById('sidebarList');
   list.innerHTML = '';
@@ -774,7 +982,7 @@ function renderSidebar(mode = 'lessons') {
     state.lessons.forEach(l => {
       const btn = document.createElement('button');
       btn.className = 'side-item' + (l.id === state.currentLessonId ? ' active' : '');
-      btn.textContent = l.title;
+      btn.textContent = (l.icon ? l.icon + ' ' : '') + l.title;
       btn.onclick = () => {
         state.currentLessonId = l.id;
         renderSidebar('lessons');
@@ -807,26 +1015,78 @@ function renderSidebar(mode = 'lessons') {
 }
 
 // ================= DƏRSLƏR =================
+function renderLessonShelf() {
+  const track = document.getElementById('lessonShelf');
+  if (!track) return;
+  track.innerHTML = '';
+  const activeIdx = Math.max(0, state.lessons.findIndex(l => l.id === state.currentLessonId));
+
+  state.lessons.forEach((l, idx) => {
+    const card = document.createElement('div');
+    card.className = 'shelf-card';
+    const diff = idx - activeIdx;
+
+    if (diff === 0) card.classList.add('active');
+    else if (diff === -1) card.classList.add('offset-left-1');
+    else if (diff === 1) card.classList.add('offset-right-1');
+    else if (diff === -2) card.classList.add('offset-left-2');
+    else if (diff === 2) card.classList.add('offset-right-2');
+    else card.classList.add('hidden-shelf');
+
+    card.innerHTML = `
+      ${l.image ? `<img class="shelf-img" src="${l.image}" alt="">` : `<div class="shelf-icon">${l.icon || '📚'}</div>`}
+      <div class="shelf-title">${escapeHtml(l.title)}</div>
+    `;
+    card.onclick = () => {
+      state.currentLessonId = l.id;
+      renderSidebar('lessons');
+      renderLesson();
+    };
+    track.appendChild(card);
+  });
+}
+
 function renderLesson() {
   const idx = state.lessons.findIndex(l => l.id === state.currentLessonId);
   const lesson = state.lessons[idx !== -1 ? idx : 0];
   if (!lesson) return;
+
+  renderLessonShelf();
   document.getElementById('lessonTitlePill').textContent = lesson.title;
   document.getElementById('lessonDescription').textContent = lesson.desc;
+
   const grid = document.getElementById('lessonGrid');
   grid.innerHTML = '';
-  lesson.cards.forEach(card => {
-    const box = document.createElement('div');
-    box.className = 'letter-box';
-    box.innerHTML = `<span>${card}</span><span class="letter-sub">Səsləndir <span data-emoji="sound">${state.icons.sound}</span></span>`;
-    box.onclick = () => {
-      speakText(card);
-      addXP(2, `"${card}" hərfi təkrarlandı`);
+
+  lesson.cards.forEach(cardRaw => {
+    const [frontRaw, backRaw] = String(cardRaw).split('|');
+    const front = (frontRaw || '').trim();
+    const back = (backRaw || '').trim() || 'Səsləndir 🔊';
+
+    const scene = document.createElement('div');
+    scene.className = 'mini-flip-scene';
+    scene.innerHTML = `
+      <div class="mini-flip-card">
+        <div class="mini-flip-face mini-flip-front">
+          <span>${escapeHtml(front)}</span>
+          <span class="letter-sub">🔄 Çevir</span>
+        </div>
+        <div class="mini-flip-face mini-flip-back">
+          <span>${escapeHtml(back)}</span>
+          <span class="letter-sub">🔊 Tələffüz</span>
+        </div>
+      </div>
+    `;
+    scene.onclick = () => {
+      scene.classList.toggle('flipped');
+      speakText(front);
+      addXP(2, `"${front}" hərfi təkrarlandı`);
     };
-    grid.appendChild(box);
+    grid.appendChild(scene);
   });
+
   const ind = document.getElementById('lessonPageIndicator');
-  if (ind) ind.textContent = `${(idx !== -1 ? idx : 0) + 1} / ${state.lessons.length}`;
+  if (ind) ind.textContent = `${lesson.title} · ${(idx !== -1 ? idx : 0) + 1} / ${state.lessons.length}`;
 }
 
 function flipLesson(direction) {
@@ -859,34 +1119,70 @@ function renderDictionary() {
   const container = document.getElementById('dictGridContainer');
   container.innerHTML = '';
   const filtered = state.words.filter(w => state.dictFilter === 'all' ? true : w.status === state.dictFilter);
+
   filtered.forEach(w => {
-    const card = document.createElement('div');
-    card.className = 'dict-word-card';
-    card.innerHTML = `
-      <div class="dict-word-left">
-        <div class="dict-word-title">${w.word}</div>
-        <div class="dict-word-meaning">${w.meaning}</div>
-        <div class="letter-sub">${w.topic || 'Mövzu 1'} • ${w.status === 'known' ? '✅ Öyrənildi' : '🔁 Təkrar'}</div>
+    const scene = document.createElement('div');
+    scene.className = 'dict-word-flip-scene';
+    scene.innerHTML = `
+      <div class="dict-word-flip-card">
+        <div class="dict-word-face front">
+          <div class="dict-word-left">
+            <div class="dict-word-title">🎀 ${escapeHtml(w.word)}</div>
+            <div class="letter-sub">${escapeHtml(w.topic || 'Mövzu 1')} • 🔄 Çevirmək üçün kliklə</div>
+          </div>
+          <div class="sound-wave"><span></span><span></span><span></span><span></span><span></span></div>
+        </div>
+        <div class="dict-word-face back">
+          <div class="dict-word-left">
+            <div class="dict-word-title">${escapeHtml(w.meaning)}</div>
+            <div class="letter-sub">${w.status === 'known' ? '✅ Öyrənildi' : '🔁 Təkrar'}</div>
+          </div>
+          <div style="font-size:20px;">💖</div>
+        </div>
       </div>
-      <div class="sound-wave" title="Səsləndir"><span></span><span></span><span></span><span></span><span></span></div>
     `;
-    card.onclick = () => { speakText(w.word); showToast(`🔊 ${w.word} — ${w.meaning}`); };
-    container.appendChild(card);
+    scene.onclick = () => {
+      scene.classList.toggle('flipped');
+      speakText(w.word);
+      showToast(`🔊 ${w.word} — ${w.meaning}`);
+    };
+    container.appendChild(scene);
   });
+
   if (state.dictMode === 'cards') renderFlashcard();
 }
 
 function renderFlashcard() {
   const list = state.words.filter(w => state.dictFilter === 'all' || w.status === state.dictFilter);
-  if (list.length === 0) { document.getElementById('fcWord').textContent = 'Söz yoxdur'; return; }
+  const card = document.getElementById('bigFlashcard');
+  if (card) card.classList.remove('flipped');
+
+  if (list.length === 0) {
+    document.getElementById('fcWord').textContent = 'Söz yoxdur';
+    document.getElementById('fcMeaning').textContent = '—';
+    return;
+  }
   if (state.flashcardIndex >= list.length) state.flashcardIndex = 0;
   const current = list[state.flashcardIndex];
   document.getElementById('fcTopic').textContent = current.topic || 'Mövzu 1';
   document.getElementById('fcWord').textContent = current.word;
+  document.getElementById('fcBackTopic').textContent = current.topic || 'Tərcümə';
+  document.getElementById('fcMeaning').textContent = current.meaning || 'İzahsız';
 }
 
-function speakCurrentCard() { speakText(document.getElementById('fcWord').textContent); }
-function nextFlashcard() { state.flashcardIndex += 1; renderFlashcard(); }
+function toggleBigFlashcardFlip() {
+  const card = document.getElementById('bigFlashcard');
+  if (card) card.classList.toggle('flipped');
+}
+
+function speakCurrentCard() {
+  speakText(document.getElementById('fcWord').textContent);
+}
+
+function nextFlashcard() {
+  state.flashcardIndex += 1;
+  renderFlashcard();
+}
 
 function markFlashcard(status) {
   const list = state.words.filter(w => state.dictFilter === 'all' || w.status === state.dictFilter);
@@ -914,7 +1210,7 @@ function renderStories() {
   const storyHtml = buildStoryHtml(st.content);
   container.innerHTML = `
     <div class="story-card story-single">
-      <div class="story-pill">${escapeHtml(st.title)}</div>
+      <div class="story-pill">🎀 ${escapeHtml(st.title)}</div>
       <div class="story-text">${storyHtml}</div>
     </div>
   `;
@@ -985,14 +1281,85 @@ function loadTestQuestion() {
   });
 }
 
-// ================= YARIŞMA & DOSTLAR =================
+// ================= YARIŞMA, DOSTLAR VƏ QALEREYA =================
 function setCommunityTab(tab) {
   state.communityTab = tab;
   document.getElementById('btnBoardTab').classList.toggle('active', tab === 'board');
   document.getElementById('btnFriendsTab').classList.toggle('active', tab === 'friends');
+  document.getElementById('btnGalleryTab').classList.toggle('active', tab === 'gallery');
+
   document.getElementById('communityBoard').style.display = tab === 'board' ? 'block' : 'none';
   document.getElementById('communityFriends').style.display = tab === 'friends' ? 'flex' : 'none';
+  document.getElementById('communityGallery').style.display = tab === 'gallery' ? 'flex' : 'none';
   renderCommunity();
+  if (tab === 'gallery') renderGallery();
+}
+
+function renderGallery() {
+  const grid = document.getElementById('galleryGrid');
+  if (!grid) return;
+  if (!state.sharedImages.length) {
+    grid.innerHTML = `<div class="letter-sub" style="grid-column:1/-1; text-align:center;">Hələ şəkil yoxdur. İlk cütlük/pişik şəklini paylaş! 🐱🎀</div>`;
+    return;
+  }
+  grid.innerHTML = '';
+  state.sharedImages.slice(0, 24).forEach(img => {
+    const item = document.createElement('div');
+    item.className = 'gallery-item';
+    item.innerHTML = `
+      <img src="${img.dataUrl}" alt="${escapeAttr(img.caption || '')}">
+      <div class="gallery-meta">
+        <b>${escapeHtml(img.caption || 'Şəkil')}</b>
+        <span class="letter-sub">${escapeHtml(img.author || 'Üzv')}</span>
+        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+          <button class="btn-soft" style="padding:3px 7px; font-size:11px;" onclick="useGalleryAsMascot('${img.id}')">🐱 Maskot</button>
+          <button class="btn-soft" style="padding:3px 7px; font-size:11px;" onclick="useGalleryAsAvatar('${img.id}')">👤 Avatar</button>
+        </div>
+      </div>
+    `;
+    grid.appendChild(item);
+  });
+}
+
+function uploadGalleryImage() {
+  const fileInput = document.getElementById('galleryFileInput');
+  const captionInput = document.getElementById('galleryCaption');
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) return showToast('Şəkil seçin!');
+
+  compressImageFile(file, 320, dataUrl => {
+    const newItem = {
+      id: 'img_' + Date.now(),
+      dataUrl,
+      caption: captionInput.value.trim() || 'Cici şəkil 🎀',
+      author: state.userName || 'Üzv'
+    };
+    state.sharedImages.unshift(newItem);
+    if (state.sharedImages.length > 20) state.sharedImages = state.sharedImages.slice(0, 20);
+    fileInput.value = '';
+    captionInput.value = '';
+    saveState(true);
+    renderGallery();
+    addXP(5, 'Yeni şəkil paylaşıldı');
+  });
+}
+
+function useGalleryAsMascot(imgId) {
+  const img = state.sharedImages.find(i => i.id === imgId);
+  if (!img) return;
+  state.mascotCustomImg = img.dataUrl;
+  applyMascotVisual();
+  saveState(false);
+  showToast('🐱 Şəkil künc maskotu edildi!');
+}
+
+function useGalleryAsAvatar(imgId) {
+  const img = state.sharedImages.find(i => i.id === imgId);
+  if (!img) return;
+  state.avatar = img.dataUrl;
+  renderAvatar(state.avatar);
+  saveState(false);
+  showToast('👤 Şəkil avatar edildi!');
 }
 
 function renderCommunity() {
@@ -1053,22 +1420,17 @@ function toggleFriend(userId) {
   if (state.friends.includes(userId)) {
     state.friends = state.friends.filter(id => id !== userId);
     showToast('Dostluqdan çıxarıldı');
-    if (fb && state.userUid) {
-      fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { friends: fb.arrayRemove(userId) }).catch(console.warn);
-    }
+    if (fb && state.userUid) fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { friends: fb.arrayRemove(userId) }).catch(console.warn);
   } else {
     state.friends.push(userId);
     addXP(5, 'Yeni dost əlavə edildi');
-    if (fb && state.userUid) {
-      fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { friends: fb.arrayUnion(userId) }).catch(console.warn);
-    }
+    if (fb && state.userUid) fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { friends: fb.arrayUnion(userId) }).catch(console.warn);
   }
   saveState(false);
   renderCommunity();
 }
 
 let chatUnsub = null;
-
 function openChatWith(userId) {
   state.activeChatUserId = userId;
   if (chatUnsub) { chatUnsub(); chatUnsub = null; }
@@ -1080,7 +1442,7 @@ function openChatWith(userId) {
       const msgs = [];
       snap.forEach(d => {
         const m = d.data();
-        msgs.push({ id: d.id, from: m.from, to: m.to, text: m.text, fromName: m.fromName });
+        msgs.push({ id: d.id, from: m.from, to: m.to, text: m.text });
       });
       renderChatBox(msgs);
     });
@@ -1106,7 +1468,6 @@ function renderChatBox(liveMsgs) {
     (m.from === (state.userUid || state.userEmail) && m.to === target.id) ||
     (m.from === target.id && m.to === (state.userUid || state.userEmail))
   );
-
   if (msgs.length === 0) {
     box.innerHTML = `<div class="letter-sub" style="text-align:center; margin:auto;">Hələ mesaj yoxdur. İlk mesajı yazın! ✨</div>`;
     return;
@@ -1133,17 +1494,13 @@ async function sendChatMessage() {
   const text = input.value.trim();
   if (!text || !state.activeChatUserId) return;
   input.value = '';
-
   const f = fb;
   if (f && f.db && state.userUid) {
     const roomId = [state.userUid, state.activeChatUserId].sort().join('_');
     try {
       await f.addDoc(f.collection(f.db, 'chats', roomId, 'messages'), {
-        from: state.userUid,
-        to: state.activeChatUserId,
-        fromName: state.userName,
-        text,
-        createdAt: f.serverTimestamp()
+        from: state.userUid, to: state.activeChatUserId,
+        fromName: state.userName, text, createdAt: f.serverTimestamp()
       });
     } catch (e) {
       showToast('❌ Mesaj göndərilmədi (Google girişi lazımdır)');
@@ -1181,7 +1538,7 @@ function renderProfile() {
     table.innerHTML = state.users.map(u => `
       <div style="display:flex; justify-content:space-between; border-bottom:1px dashed var(--border-color); padding:4px 0;">
         <span><b>${u.avatar || state.icons.avatar} ${u.name || 'Üzv'}</b> (${u.email || ''})</span>
-        <span>${state.icons.xpStat} ${u.xp || 0} XP • Son giriş: ${u.lastLogin || 'İndi'}</span>
+        <span>${state.icons.xpStat} ${u.xp || 0} XP</span>
       </div>
     `).join('');
   }
@@ -1249,9 +1606,7 @@ function handleAvatarUpload(e) {
   compressImageFile(file, 180, dataUrl => {
     state.avatar = dataUrl;
     renderAvatar(state.avatar);
-    if (fb && state.userUid) {
-      fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { avatar: dataUrl }).catch(console.warn);
-    }
+    if (fb && state.userUid) fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { avatar: dataUrl }).catch(console.warn);
     saveState(false);
     showToast('🖼️ Profil şəkli yeniləndi!');
   });
@@ -1265,9 +1620,7 @@ function cycleCuteAvatar() {
   const next = list[(cur + 1) % list.length] || GUEST_AVATAR;
   state.avatar = next;
   renderAvatar(next);
-  if (fb && state.userUid) {
-    fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { avatar: next }).catch(console.warn);
-  }
+  if (fb && state.userUid) fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { avatar: next }).catch(console.warn);
   saveState(false);
   showToast(`✨ Yeni avatar: ${next}`);
 }
@@ -1282,9 +1635,7 @@ function saveProfileName() {
   const val = document.getElementById('userNameInput').value.trim();
   if (val) {
     state.userName = val;
-    if (fb && state.userUid) {
-      fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { name: val }).catch(console.warn);
-    }
+    if (fb && state.userUid) fb.updateDoc(fb.doc(fb.db, 'users', state.userUid), { name: val }).catch(console.warn);
     saveState(false);
     renderProfile();
     renderCommunity();
@@ -1292,24 +1643,16 @@ function saveProfileName() {
   }
 }
 
-// ================= GOOGLE GİRİŞ / ÇIXIŞ =================
-function openAuthModal() {
-  document.getElementById('authModal').classList.add('open');
-}
-function closeModal(id) {
-  document.getElementById(id).classList.remove('open');
-}
+// ================= GİRİŞ =================
+function openAuthModal() { document.getElementById('authModal').classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
 async function loginWithGoogle() {
   const f = await fbReady;
-  if (!f) {
-    showToast('❌ Firebase yüklənmədi, interneti yoxlayın');
-    return;
-  }
+  if (!f) return showToast('❌ Firebase yüklənmədi');
   try {
     await f.signInWithPopup(f.auth, f.provider);
   } catch (err) {
-    console.error(err);
     if (err.code === 'auth/popup-closed-by-user') showToast('Giriş pəncərəsi bağlandı');
     else if (err.code === 'auth/unauthorized-domain') {
       showToast('❌ Domen icazəli deyil! Firebase Auth → Authorized domains-ə koreanlang.github.io əlavə edin.');
@@ -1321,9 +1664,7 @@ async function loginWithGoogle() {
 
 async function logoutGoogle() {
   const f = await fbReady;
-  if (f) {
-    try { await f.signOut(f.auth); } catch (e) {}
-  }
+  if (f) { try { await f.signOut(f.auth); } catch (e) {} }
   state.isLoggedIn = false;
   state.userUid = null;
   state.userEmail = 'guest@dilcate.az';
@@ -1354,10 +1695,12 @@ function saveNewWord() {
 function openAddLessonModal() {
   if (!state.isAdmin) return;
   editingLessonId = null;
+  editingLessonImageData = '';
   document.getElementById('lessonModalHeading').textContent = '📚 Yeni Dərs Əlavə Et';
   document.getElementById('newLessonTitle').value = '';
   document.getElementById('newLessonDesc').value = '';
   document.getElementById('newLessonCards').value = '';
+  document.getElementById('newLessonImage').value = '';
   document.getElementById('addLessonModal').classList.add('open');
 }
 
@@ -1366,6 +1709,7 @@ function openEditCurrentLessonModal() {
   const lesson = state.lessons.find(l => l.id === state.currentLessonId);
   if (!lesson) return;
   editingLessonId = lesson.id;
+  editingLessonImageData = lesson.image || '';
   document.getElementById('lessonModalHeading').textContent = `✎ Dərsi Redaktə Et: ${lesson.title}`;
   document.getElementById('newLessonTitle').value = lesson.title;
   document.getElementById('newLessonDesc').value = lesson.desc;
@@ -1379,25 +1723,37 @@ function saveNewLesson() {
   const desc = document.getElementById('newLessonDesc').value.trim();
   const cardsRaw = document.getElementById('newLessonCards').value.trim();
   if (!title) return showToast('Dərsin başlığını yazın!');
-  const cards = cardsRaw ? cardsRaw.split(',').map(s => s.trim()).filter(Boolean) : ['A', 'B', 'C'];
+  const cards = cardsRaw ? cardsRaw.split(',').map(s => s.trim()).filter(Boolean) : ['가|ga', '나|na', '다|da'];
+  const imageFile = document.getElementById('newLessonImage').files[0];
 
-  if (editingLessonId) {
-    const idx = state.lessons.findIndex(l => l.id === editingLessonId);
-    if (idx !== -1) {
-      state.lessons[idx] = { ...state.lessons[idx], title, desc: desc || 'Yenilənmiş dərs.', cards, updatedInUi: true };
-      showToast(`✎ "${title}" redaktə edildi!`);
-      editingLessonId = null;
+  const finalize = (imgData) => {
+    if (editingLessonId) {
+      const idx = state.lessons.findIndex(l => l.id === editingLessonId);
+      if (idx !== -1) {
+        state.lessons[idx] = {
+          ...state.lessons[idx], title, desc: desc || 'Yenilənmiş dərs.',
+          cards, image: imgData || state.lessons[idx].image || '', updatedInUi: true
+        };
+        showToast(`✎ "${title}" redaktə edildi!`);
+        editingLessonId = null;
+      }
+    } else {
+      const newLesson = {
+        id: 'lesson_' + Date.now(), title, icon: '📚',
+        desc: desc || 'Yeni dərs.', cards, image: imgData || '', updatedInUi: true
+      };
+      state.lessons.push(newLesson);
+      state.currentLessonId = newLesson.id;
+      addXP(15, `Yeni dərs yaradıldı: ${title}`);
     }
-  } else {
-    const newLesson = { id: 'lesson_' + Date.now(), title, desc: desc || 'Yeni dərs.', cards, updatedInUi: true };
-    state.lessons.push(newLesson);
-    state.currentLessonId = newLesson.id;
-    addXP(15, `Yeni dərs yaradıldı: ${title}`);
-  }
-  saveState(true);
-  renderSidebar('lessons');
-  renderLesson();
-  closeModal('addLessonModal');
+    saveState(true);
+    renderSidebar('lessons');
+    renderLesson();
+    closeModal('addLessonModal');
+  };
+
+  if (imageFile) compressImageFile(imageFile, 260, finalize);
+  else finalize('');
 }
 
 function deleteCurrentLesson() {
@@ -1506,7 +1862,7 @@ function applyCustomTheme() {
   renderCommunity();
   saveState(true);
   closeModal('themeModal');
-  showToast('🎨 Loqo, rənglər və emojilər Firestore-a yazıldı!');
+  showToast('🎨 Loqo, rənglər və emojilər yadda saxlanıldı!');
 }
 
 // ================= SƏS =================
@@ -1521,11 +1877,10 @@ function speakText(text) {
 
 // Başlat
 initApp();
-// PWA Service Worker qeydiyyatı
+
+// PWA Service Worker
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { scope: './' })
-      .then(() => console.log('SW qeydiyyatdan keçdi ✅'))
-      .catch(err => console.warn('SW xətası:', err));
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
   });
 }
