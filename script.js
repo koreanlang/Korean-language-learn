@@ -1532,3 +1532,59 @@ function speakText(text) {
 
 // Başlat
 initApp();
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB9MDyfWS9c6G9kdVLvgSmp-zMwSxQdafk",
+  authDomain: "dilcate-57cda.firebaseapp.com",
+  projectId: "dilcate-57cda",
+  storageBucket: "dilcate-57cda.firebasestorage.app",
+  messagingSenderId: "999069826800",
+  appId: "1:999069826800:web:ca82b4fae58fe2c1e70c35",
+  measurementId: "G-VDRCSFCG1K"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
+
+const loginBtn = document.getElementById("google-login-btn");
+const logoutBtn = document.getElementById("logout-btn");
+const userInfo = document.getElementById("user-info");
+
+if (loginBtn) {
+  loginBtn.addEventListener("click", async () => {
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (error) {
+      console.error("Giriş xətası:", error);
+      alert("Xəta: " + error.message);
+    }
+  });
+}
+
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", async () => {
+    await signOut(auth);
+  });
+}
+
+onAuthStateChanged(auth, (user) => {
+  if (user) {
+    if (loginBtn) loginBtn.style.display = "none";
+    if (logoutBtn) logoutBtn.style.display = "inline-block";
+    if (userInfo) userInfo.textContent = `Xoş gəldin, ${user.displayName}`;
+  } else {
+    if (loginBtn) loginBtn.style.display = "inline-block";
+    if (logoutBtn) logoutBtn.style.display = "none";
+    if (userInfo) userInfo.textContent = "";
+  }
+});
