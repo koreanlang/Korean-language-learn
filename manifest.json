@@ -11,6 +11,7 @@
   "theme_color": "#d95b86",
   "lang": "az",
   "dir": "ltr",
+  "categories": ["education", "books", "productivity"],
   "icons": [
     {
       "src": "./icon-192.png",
@@ -29,6 +30,20 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dərslər",
+      "short_name": "Dərslər",
+      "url": "./index.html?tab=lessons",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Lüğət",
+      "short_name": "Lüğət",
+      "url": "./index.html?tab=dictionary",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
