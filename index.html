@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#d95b86">
   <link rel="icon" type="image/png" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 </head>
 <body>
 
@@ -260,12 +261,6 @@
               <input type="text" id="userNameInput" placeholder="Adınız" style="max-width:180px;">
               <button class="btn-primary" onclick="saveProfileName()">Yadda Saxla</button>
             </div>
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:6px;">
-              <span style="font-size:13px; font-weight:700;">Künc Maskotu:</span>
-              <input type="file" id="mascotFileInput" accept="image/*" style="display:none;" onchange="handleMascotUpload(event)">
-              <button class="btn-soft" onclick="document.getElementById('mascotFileInput').click()">🖼️ Öz Maskot Şəklini Yüklə</button>
-              <button class="btn-soft" onclick="resetMascot()">🔄 Chibi Qızı Qaytar</button>
-            </div>
           </div>
 
           <div id="adminPanelBox" class="admin-only" style="background:var(--bg-card); border:2px solid var(--accent-pink); border-radius:14px; padding:14px; flex-direction:column; gap:12px;">
@@ -342,56 +337,6 @@
       <span>✦ Made with 💖 & Firebase ✦</span>
     </div>
   </footer>
-</div>
-
-<!-- TƏMİZ DAİRƏVİ CHIBI QIZ MASKOTU (1-ci şəkil kimi) -->
-<div class="mascot-widget" id="mascotWidget">
-  <div class="mascot-bubble" id="mascotBubble">
-    <div class="mascot-bubble-text" id="mascotBubbleText"></div>
-  </div>
-  <div class="mascot-avatar" id="mascotAvatar" onclick="clickMascot()" title="Mənə kliklə! 🐱">
-    <svg viewBox="0 0 140 140" width="100%" height="100%">
-      <defs>
-        <linearGradient id="mHair" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#ffbe55"/>
-          <stop offset="100%" stop-color="#ff8a5c"/>
-        </linearGradient>
-      </defs>
-      <!-- Dairəvi fon -->
-      <circle cx="70" cy="70" r="68" fill="#ffeaf4"/>
-      <!-- Saç arxası -->
-      <path d="M28 62 C14 84 22 112 38 114 C34 94 34 78 36 62 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2"/>
-      <path d="M112 62 C126 84 118 112 102 114 C106 94 106 78 104 62 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2"/>
-      <!-- Paltar -->
-      <path d="M42 130 C48 108 92 108 98 130 Z" fill="#fff8fc" stroke="#7a4b56" stroke-width="2.2"/>
-      <path d="M60 118 Q70 128 80 118" fill="none" stroke="#d95b86" stroke-width="2"/>
-      <!-- Pişik qulaqları -->
-      <polygon points="44,46 48,14 68,36" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
-      <polygon points="96,46 92,14 72,36" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
-      <polygon points="49,40 51,22 63,34" fill="#ffb8d0"/>
-      <polygon points="91,40 89,22 77,34" fill="#ffb8d0"/>
-      <!-- Baş -->
-      <circle cx="70" cy="68" r="32" fill="#ffe6d5" stroke="#7a4b56" stroke-width="2.2"/>
-      <!-- Saç önü -->
-      <path d="M38 64 C40 34 58 28 70 28 C82 28 100 34 102 64 C94 50 84 44 70 44 C56 44 46 50 38 64 Z" fill="url(#mHair)" stroke="#7a4b56" stroke-width="2.2" stroke-linejoin="round"/>
-      <!-- Bantik -->
-      <g transform="translate(88,34) rotate(18)">
-        <polygon points="0,0 14,-9 12,7" fill="#e85884" stroke="#7a4b56" stroke-width="1.6"/>
-        <polygon points="0,0 -13,-8 -11,7" fill="#e85884" stroke="#7a4b56" stroke-width="1.6"/>
-        <circle cx="0" cy="0" r="4" fill="#ffd6e8" stroke="#7a4b56" stroke-width="1.4"/>
-      </g>
-      <!-- Gözlər -->
-      <ellipse cx="57" cy="70" rx="5.5" ry="7" fill="#3a222c"/>
-      <ellipse cx="83" cy="70" rx="5.5" ry="7" fill="#3a222c"/>
-      <circle cx="55" cy="67" r="2.2" fill="#fff"/>
-      <circle cx="81" cy="67" r="2.2" fill="#fff"/>
-      <!-- Yanaqlar -->
-      <ellipse cx="47" cy="79" rx="5" ry="2.8" fill="#ff9ebb" opacity="0.75"/>
-      <ellipse cx="93" cy="79" rx="5" ry="2.8" fill="#ff9ebb" opacity="0.75"/>
-      <!-- Ağız -->
-      <path d="M65 79 Q70 85 75 79" fill="none" stroke="#7a4b56" stroke-width="2.2" stroke-linecap="round"/>
-    </svg>
-  </div>
 </div>
 
 <!-- MODALLAR -->

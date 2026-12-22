@@ -1432,7 +1432,6 @@ function renderGallery() {
         <b>${escapeHtml(img.caption || 'Şəkil')}</b>
         <span class="letter-sub">${escapeHtml(img.author || 'Üzv')}</span>
         <div style="display:flex; gap:4px; flex-wrap:wrap;">
-          <button class="btn-soft" style="padding:3px 7px; font-size:11px;" onclick="useGalleryAsMascot('${img.id}')">🐱 Maskot</button>
           <button class="btn-soft" style="padding:3px 7px; font-size:11px;" onclick="useGalleryAsAvatar('${img.id}')">👤 Avatar</button>
         </div>
       </div>
