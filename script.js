@@ -1,3 +1,4 @@
+// ================= FIREBASE KONFİQURASİYASI =================
 const firebaseConfig = {
   apiKey: "AIzaSyB9MDyfWS9c6G9kdVLvgSmp-zMwSxQdafk",
   authDomain: "dilcate-57cda.firebaseapp.com",
@@ -6,6 +7,13 @@ const firebaseConfig = {
   messagingSenderId: "999069826800",
   appId: "1:999069826800:web:ca82b4fae58fe2c1e70c35",
   measurementId: "G-VDRCSFCG1K"
+};
+
+// EmailJS — 6 rəqəmli kodun real e-poçtla göndərilməsi üçün (istəyə bağlı)
+const EMAILJS_CONFIG = {
+  serviceId: "",
+  templateId: "",
+  publicKey: ""
 };
 
 const ADMIN_AVATAR = '🦝';
@@ -19,6 +27,7 @@ let state = {
   theme: 'day',
   isLoggedIn: false,
   isAdmin: false,
+  emailVerified: false,
   userUid: null,
   userName: 'Qonaq',
   userEmail: 'guest@dilcate.az',
@@ -75,17 +84,29 @@ const fbReady = new Promise(r => { fbReadyResolve = r; });
 async function initFirebase() {
   try {
     const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
-    const { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } =
-      await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
-    const { getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove } =
-      await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+    const {
+      getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
+      createUserWithEmailAndPassword, signInWithEmailAndPassword,
+      sendEmailVerification, sendPasswordResetEmail, updateProfile, reload
+    } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+    const {
+      getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc,
+      onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove
+    } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
     const provider = new GoogleAuthProvider();
 
-    fb = { app, auth, db, provider, signInWithPopup, onAuthStateChanged, signOut, doc, getDoc, setDoc, updateDoc, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove };
+    fb = {
+      app, auth, db, provider,
+      signInWithPopup, onAuthStateChanged, signOut,
+      createUserWithEmailAndPassword, signInWithEmailAndPassword,
+      sendEmailVerification, sendPasswordResetEmail, updateProfile, reload,
+      doc, getDoc, setDoc, updateDoc, collection, addDoc,
+      onSnapshot, query, orderBy, serverTimestamp, increment, arrayUnion, arrayRemove
+    };
     fbReadyResolve(fb);
 
     onAuthStateChanged(auth, handleFirebaseUser);
@@ -101,14 +122,18 @@ async function handleFirebaseUser(user) {
   if (!user) {
     state.isLoggedIn = false;
     state.userUid = null;
+    state.emailVerified = false;
     renderProfile();
     renderCommunity();
     return;
   }
+
   state.isLoggedIn = true;
   state.userUid = user.uid;
   state.userEmail = user.email || '';
-  state.userName = user.displayName || (user.email ? user.email.split('@')[0] : 'Google Üzvü');
+  state.userName = user.displayName || (user.email ? user.email.split('@')[0] : 'İstifadəçi');
+
+  let appEmailVerified = false;
 
   try {
     const uRef = fb.doc(fb.db, 'users', user.uid);
@@ -118,11 +143,18 @@ async function handleFirebaseUser(user) {
 
     if (!snap.exists()) {
       const newDoc = {
-        uid: user.uid, name: state.userName, email: state.userEmail,
+        uid: user.uid,
+        name: state.userName,
+        email: state.userEmail,
         avatar: user.photoURL || GUEST_AVATAR,
-        xp: state.xp || 40, streak: state.streak || 1, tasksDone: 0,
-        lastLoginDate: today, lastLogin: nowStr,
-        friends: [], answeredTestIds: state.answeredTestIds || [],
+        xp: state.xp || 40,
+        streak: state.streak || 1,
+        tasksDone: 0,
+        lastLoginDate: today,
+        lastLogin: nowStr,
+        friends: [],
+        answeredTestIds: state.answeredTestIds || [],
+        emailCodeVerified: false,
         createdAt: fb.serverTimestamp()
       };
       await fb.setDoc(uRef, newDoc);
@@ -135,6 +167,7 @@ async function handleFirebaseUser(user) {
       state.avatar = d.avatar || user.photoURL || GUEST_AVATAR;
       state.friends = Array.isArray(d.friends) ? d.friends : [];
       state.answeredTestIds = Array.isArray(d.answeredTestIds) ? d.answeredTestIds : state.answeredTestIds;
+      appEmailVerified = !!d.emailCodeVerified;
 
       if (d.lastLoginDate !== today) {
         state.streak = (d.streak || 1) + 1;
@@ -142,9 +175,12 @@ async function handleFirebaseUser(user) {
         state.lastLoginDate = today;
         state.activityLog.unshift(`${today} — Gündəlik giriş bonusu (+10 XP)`);
         await fb.updateDoc(uRef, {
-          streak: state.streak, xp: fb.increment(10),
-          lastLoginDate: today, lastLogin: nowStr,
-          name: state.userName, avatar: state.avatar
+          streak: state.streak,
+          xp: fb.increment(10),
+          lastLoginDate: today,
+          lastLogin: nowStr,
+          name: state.userName,
+          avatar: state.avatar
         });
       } else {
         await fb.updateDoc(uRef, { lastLogin: nowStr });
@@ -154,13 +190,24 @@ async function handleFirebaseUser(user) {
     console.warn("Firestore user oxunmadı:", e);
   }
 
-  closeModal('authModal');
+  const isGoogle = user.providerData && user.providerData.some(p => p.providerId === 'google.com');
+  const isVerified = isGoogle || user.emailVerified || appEmailVerified;
+  state.emailVerified = isVerified;
+
   renderAvatar(state.avatar);
   renderProfile();
   renderCommunity();
   updateHeaderXP();
   saveState(false);
-  showToast(`👋 Xoş gəldiniz, ${state.userName}!`);
+
+  if (!isVerified) {
+    document.getElementById('authModal').classList.add('open');
+    showVerifyPanel(user.email);
+    setAuthMsg('📧 E-poçtunuzu təsdiqləyin. Linkə klikləyin və ya kodu daxil edin.', '#b45309');
+  } else {
+    closeModal('authModal');
+    showToast(`👋 Xoş gəldiniz, ${state.userName}!`);
+  }
 }
 
 function listenGlobalState() {
@@ -191,7 +238,7 @@ function listenUsers() {
   });
 }
 
-// ================= KOPYALAMA KÖMƏKÇİSİ =================
+// ================= KOPYALAMA =================
 function copyTextSafe(text, label) {
   const str = String(text || '');
   if (!str) return;
@@ -1148,16 +1195,12 @@ function markWordFromList(wordId, status) {
   w.status = status;
   saveState(true);
 
-  const filtered = state.words.filter(x => state.dictFilter === 'all' ? true : x.status === state.dictFilter);
-  const curIdxInFiltered = filtered.findIndex(x => x.id === wordId);
-
   if (status === 'known') {
     addXP(5, `"${w.word}" sözü öyrənildi`);
   } else {
     showToast(`🔁 "${w.word}" təkrar siyahısına salındı`);
   }
 
-  // Avtomatik növbəti sözə keç
   if (state.words.length > 1) {
     const curIdxAll = state.words.findIndex(x => x.id === wordId);
     state.flashcardIndex = (curIdxAll + 1) % state.words.length;
@@ -1166,7 +1209,6 @@ function markWordFromList(wordId, status) {
   renderDictionary();
   renderFlashcard();
 
-  // Növbəti söz kartını avtomatik çevir
   setTimeout(() => {
     const nextWord = state.words[state.flashcardIndex];
     if (nextWord) {
@@ -1269,7 +1311,6 @@ function markFlashcard(status) {
   } else {
     showToast(`🔁 "${current.word}" təkrar siyahısına salındı`);
   }
-  // Avtomatik növbəti sözə keç
   nextFlashcard();
 }
 
@@ -1585,7 +1626,7 @@ async function sendChatMessage() {
       showToast('❌ Mesaj göndərilmədi (Google girişi lazımdır)');
     }
   } else {
-    showToast('💬 Real mesaj üçün Google ilə giriş edin');
+    showToast('💬 Real mesaj üçün hesaba giriş edin');
   }
 }
 
@@ -1604,7 +1645,7 @@ function renderProfile() {
       authBtn.textContent = `🚪 Çıxış (${state.userEmail})`;
       authBtn.onclick = logoutGoogle;
     } else {
-      authBtn.textContent = 'Google ilə Giriş';
+      authBtn.textContent = 'Giriş / Qeydiyyat';
       authBtn.onclick = openAuthModal;
     }
   }
@@ -1720,21 +1761,52 @@ function saveProfileName() {
   }
 }
 
-// ================= GİRİŞ =================
-function openAuthModal() { document.getElementById('authModal').classList.add('open'); }
+// ================= GİRİŞ / QEYDİYYAT =================
+function openAuthModal() {
+  document.getElementById('authModal').classList.add('open');
+  switchAuthTab('login');
+  setAuthMsg('');
+}
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function setAuthMsg(text, color) {
+  const el = document.getElementById('authMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.color = color || 'var(--text-main)';
+}
+
+function switchAuthTab(tab) {
+  ['login', 'register', 'reset'].forEach(t => {
+    const cap = t.charAt(0).toUpperCase() + t.slice(1);
+    const tabBtn = document.getElementById('tab' + cap);
+    const box = document.getElementById('auth' + cap + 'Box');
+    if (tabBtn) tabBtn.classList.toggle('active', t === tab);
+    if (box) box.classList.toggle('active', t === tab);
+  });
+  setAuthMsg('');
+}
+
+function showVerifyPanel(email) {
+  const panel = document.getElementById('verifyPanel');
+  const txt = document.getElementById('verifyText');
+  if (panel) panel.style.display = 'block';
+  if (txt) {
+    txt.innerHTML = `<b>${escapeHtml(email || '')}</b> ünvanına təsdiq linki göndərildi. E-poçtunuzu açıb linkə klikləyin. Əgər EmailJS qurulubsa, 6 rəqəmli kod da göndərilib.`;
+  }
+}
 
 async function loginWithGoogle() {
   const f = await fbReady;
-  if (!f) return showToast('❌ Firebase yüklənmədi');
+  if (!f) return setAuthMsg('❌ Firebase yüklənmədi', '#dc2626');
   try {
     await f.signInWithPopup(f.auth, f.provider);
   } catch (err) {
-    if (err.code === 'auth/popup-closed-by-user') showToast('Giriş pəncərəsi bağlandı');
+    if (err.code === 'auth/popup-closed-by-user') setAuthMsg('Giriş pəncərəsi bağlandı', '#b45309');
     else if (err.code === 'auth/unauthorized-domain') {
-      showToast('❌ Domen icazəli deyil! Firebase Auth → Authorized domains-ə koreanlang.github.io əlavə edin.');
+      setAuthMsg('❌ Domen icazəli deyil! Firebase Auth → Authorized domains-ə koreanlang.github.io əlavə edin.', '#dc2626');
     } else {
-      showToast('❌ Google xətası: ' + (err.code || err.message));
+      setAuthMsg('❌ Google xətası: ' + (err.code || err.message), '#dc2626');
     }
   }
 }
@@ -1744,6 +1816,7 @@ async function logoutGoogle() {
   if (f) { try { await f.signOut(f.auth); } catch (e) {} }
   state.isLoggedIn = false;
   state.userUid = null;
+  state.emailVerified = false;
   state.userEmail = 'guest@dilcate.az';
   state.userName = 'Qonaq';
   state.avatar = GUEST_AVATAR;
@@ -1752,6 +1825,194 @@ async function logoutGoogle() {
   renderCommunity();
   saveState(false);
   showToast('🚪 Hesabdan çıxıldı');
+}
+
+async function registerWithEmail() {
+  const f = await fbReady;
+  if (!f) return setAuthMsg('❌ Firebase yüklənmədi', '#dc2626');
+
+  const name = document.getElementById('regName').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const pass = document.getElementById('regPassword').value;
+  const pass2 = document.getElementById('regPassword2').value;
+
+  if (!name) return setAuthMsg('Adınızı yazın', '#dc2626');
+  if (!email) return setAuthMsg('E-poçt yazın', '#dc2626');
+  if (pass.length < 6) return setAuthMsg('Şifrə ən azı 6 simvol olmalıdır', '#dc2626');
+  if (pass !== pass2) return setAuthMsg('Şifrələr uyğun deyil', '#dc2626');
+
+  try {
+    setAuthMsg('⏳ Hesab yaradılır...', '#7d4b5d');
+    const cred = await f.createUserWithEmailAndPassword(f.auth, email, pass);
+    const user = cred.user;
+
+    await f.updateProfile(user, { displayName: name });
+    state.userName = name;
+    state.userEmail = email;
+
+    await f.sendEmailVerification(user);
+    await generateAndSendEmailCode(user.uid, email, name);
+
+    await f.updateDoc(f.doc(f.db, 'users', user.uid), {
+      name,
+      email,
+      emailCodeVerified: false
+    }).catch(() => {});
+
+    showVerifyPanel(email);
+    setAuthMsg('✅ Qeydiyyat alındı! E-poçtunuzu təsdiqləyin.', '#16a34a');
+  } catch (err) {
+    console.error(err);
+    if (err.code === 'auth/email-already-in-use') setAuthMsg('❌ Bu e-poçt artıq qeydiyyatdadır', '#dc2626');
+    else if (err.code === 'auth/invalid-email') setAuthMsg('❌ E-poçt formatı yanlışdır', '#dc2626');
+    else if (err.code === 'auth/weak-password') setAuthMsg('❌ Şifrə çox zəifdir', '#dc2626');
+    else setAuthMsg('❌ Xəta: ' + (err.code || err.message), '#dc2626');
+  }
+}
+
+async function loginWithEmailPassword() {
+  const f = await fbReady;
+  if (!f) return setAuthMsg('❌ Firebase yüklənmədi', '#dc2626');
+
+  const email = document.getElementById('loginEmail').value.trim();
+  const pass = document.getElementById('loginPassword').value;
+  if (!email || !pass) return setAuthMsg('E-poçt və şifrəni yazın', '#dc2626');
+
+  try {
+    setAuthMsg('⏳ Giriş edilir...', '#7d4b5d');
+    const cred = await f.signInWithEmailAndPassword(f.auth, email, pass);
+    await f.reload(cred.user);
+    if (!cred.user.emailVerified) {
+      try {
+        const snap = await f.getDoc(f.doc(f.db, 'users', cred.user.uid));
+        if (snap.exists() && snap.data().emailCodeVerified) {
+          closeModal('authModal');
+          showToast('👋 Xoş gəldiniz!');
+          return;
+        }
+      } catch (e) {}
+      showVerifyPanel(email);
+      setAuthMsg('📧 E-poçtunuz hələ təsdiqlənməyib. Linkə klikləyin və ya kodu daxil edin.', '#b45309');
+      return;
+    }
+    closeModal('authModal');
+    showToast('👋 Xoş gəldiniz!');
+  } catch (err) {
+    console.error(err);
+    if (err.code === 'auth/user-not-found') setAuthMsg('❌ Bu e-poçtla hesab tapılmadı', '#dc2626');
+    else if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') setAuthMsg('❌ E-poçt və ya şifrə səhvdir', '#dc2626');
+    else setAuthMsg('❌ Xəta: ' + (err.code || err.message), '#dc2626');
+  }
+}
+
+async function sendPasswordReset() {
+  const f = await fbReady;
+  if (!f) return setAuthMsg('❌ Firebase yüklənmədi', '#dc2626');
+  const email = document.getElementById('resetEmail').value.trim();
+  if (!email) return setAuthMsg('E-poçt yazın', '#dc2626');
+  try {
+    await f.sendPasswordResetEmail(f.auth, email);
+    setAuthMsg('✅ Şifrə bərpası linki e-poçtunuza göndərildi.', '#16a34a');
+  } catch (err) {
+    if (err.code === 'auth/user-not-found') setAuthMsg('❌ Bu e-poçtla hesab tapılmadı', '#dc2626');
+    else setAuthMsg('❌ Xəta: ' + (err.code || err.message), '#dc2626');
+  }
+}
+
+async function resendVerificationEmail() {
+  const f = await fbReady;
+  if (!f) return;
+  const user = f.auth.currentUser;
+  if (!user) return setAuthMsg('Əvvəlcə giriş edin', '#dc2626');
+  try {
+    await f.sendEmailVerification(user);
+    await generateAndSendEmailCode(user.uid, user.email, state.userName);
+    setAuthMsg('📨 Təsdiq linki və kod yenidən göndərildi.', '#16a34a');
+  } catch (err) {
+    setAuthMsg('❌ Göndərilmədi: ' + (err.code || err.message), '#dc2626');
+  }
+}
+
+async function refreshAuthState() {
+  const f = await fbReady;
+  if (!f) return;
+  const user = f.auth.currentUser;
+  if (!user) return setAuthMsg('Əvvəlcə giriş edin', '#dc2626');
+  try {
+    await f.reload(user);
+    if (user.emailVerified) {
+      await f.updateDoc(f.doc(f.db, 'users', user.uid), { emailCodeVerified: true }).catch(() => {});
+      state.emailVerified = true;
+      setAuthMsg('✅ E-poçt təsdiqləndi!', '#16a34a');
+      closeModal('authModal');
+      showToast('🎉 E-poçt təsdiqləndi!');
+    } else {
+      setAuthMsg('⏳ Hələ təsdiqlənməyib. E-poçtunuzdakı linkə klikləyin.', '#b45309');
+    }
+  } catch (err) {
+    setAuthMsg('❌ Yoxlama alınmadı', '#dc2626');
+  }
+}
+
+async function generateAndSendEmailCode(uid, email, name) {
+  const f = await fbReady;
+  if (!f) return;
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+
+  try {
+    await f.setDoc(f.doc(f.db, 'emailCodes', uid), {
+      code,
+      email,
+      expiresAt,
+      createdAt: f.serverTimestamp()
+    });
+  } catch (e) {
+    console.warn('Kod Firestore-a yazılmadı:', e);
+  }
+
+  if (EMAILJS_CONFIG.serviceId && EMAILJS_CONFIG.templateId && EMAILJS_CONFIG.publicKey && window.emailjs) {
+    try {
+      await window.emailjs.send(
+        EMAILJS_CONFIG.serviceId,
+        EMAILJS_CONFIG.templateId,
+        { to_email: email, to_name: name, verification_code: code, app_name: 'dilcate' },
+        EMAILJS_CONFIG.publicKey
+      );
+      console.log('6 rəqəmli kod e-poçtla göndərildi:', email);
+    } catch (err) {
+      console.warn('EmailJS göndərmə xətası:', err);
+    }
+  } else {
+    console.log('EmailJS qurulmayıb. Test kodu:', code);
+  }
+}
+
+async function verifyEmailCode() {
+  const f = await fbReady;
+  if (!f) return;
+  const user = f.auth.currentUser;
+  if (!user) return setAuthMsg('Əvvəlcə giriş edin', '#dc2626');
+
+  const input = (document.getElementById('verifyCodeInput')?.value || '').trim();
+  if (!input) return setAuthMsg('6 rəqəmli kodu daxil edin', '#dc2626');
+
+  try {
+    const snap = await f.getDoc(f.doc(f.db, 'emailCodes', user.uid));
+    if (!snap.exists()) return setAuthMsg('❌ Kod tapılmadı. Təkrar göndərin.', '#dc2626');
+    const d = snap.data();
+    if (Date.now() > d.expiresAt) return setAuthMsg('❌ Kodun vaxtı bitib. Təkrar göndərin.', '#dc2626');
+    if (String(d.code) !== input) return setAuthMsg('❌ Kod səhvdir', '#dc2626');
+
+    await f.updateDoc(f.doc(f.db, 'users', user.uid), { emailCodeVerified: true });
+    state.emailVerified = true;
+    setAuthMsg('✅ E-poçt kodu təsdiqləndi!', '#16a34a');
+    closeModal('authModal');
+    showToast('🎉 E-poçt təsdiqləndi!');
+  } catch (err) {
+    console.error(err);
+    setAuthMsg('❌ Yoxlama xətası', '#dc2626');
+  }
 }
 
 // ================= MODAL ƏMƏLİYYATLARI =================
