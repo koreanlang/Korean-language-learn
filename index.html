@@ -65,10 +65,11 @@
     </nav>
 
     <div class="header-right">
+      <button class="btn-primary" id="headerRegisterBtn" onclick="openAuthModal('register')" style="padding:6px 12px; font-size:12px;">📝 Qeydiyyat</button>
       <div class="xp-pill" onclick="switchMainTab('profile')" title="Şəxsi Kabinet və XP">
         <span data-emoji="xp">🔥</span> <span id="xpDisplay">0</span> XP
       </div>
-      <div class="avatar-btn" id="headerAvatar" onclick="handleHeaderAvatarClick(event)" title="Profil">🐰</div>
+      <div class="avatar-btn" id="headerAvatar" onclick="handleHeaderAvatarClick(event)" title="Profil">👤</div>
       <button class="icon-circle" id="themeToggleBtn" onclick="toggleTheme()" title="Gecə/Gündüz">☀️</button>
     </div>
   </header>
@@ -222,14 +223,104 @@
         </div>
       </section>
 
-      <!-- 6. PROFİL -->
+      <!-- 6. PROFİL / QEYDİYYAT -->
       <section class="view-section" id="view-profile">
         <div class="single-panel">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <h2 id="profileGreeting">Şəxsi Kabinet · 내 정보</h2>
             <div style="display:flex; gap:8px; align-items:center;">
-              <button class="btn-soft" id="authToggleBtn" onclick="openAuthModal()">Google ilə Giriş</button>
+              <button class="btn-primary" id="authToggleBtn" onclick="openAuthModal('register')">Qeydiyyat / Giriş</button>
             </div>
+          </div>
+
+          <!-- GÖRÜNƏN QEYDİYYAT FORMASI (hesab yoxdursa birbaşa burada açıqdır) -->
+          <div id="profileAuthCard" style="background:var(--bg-card); border:2px solid var(--accent-pink); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:12px;">
+            <h3 style="color:var(--accent-pink);">📝 Yeni Hesab Yarat</h3>
+            <p style="font-size:12.5px; color:var(--text-muted);">Ad, Soyad, Təvəllüd, Ləqəb və Gmail ilə qeydiyyatdan keçin.</p>
+            <div class="profile-form-grid">
+              <div>
+                <label style="font-size:12px; font-weight:700;">Ad *</label>
+                <input type="text" id="inlineRegFirstName" placeholder="Adınız">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Soyad *</label>
+                <input type="text" id="inlineRegLastName" placeholder="Soyadınız">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Təvəllüd *</label>
+                <input type="date" id="inlineRegBirthDate">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Ləqəb *</label>
+                <input type="text" id="inlineRegNickname" placeholder="Ləqəbiniz">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Gmail / E-poçt *</label>
+                <input type="email" id="inlineRegEmail" placeholder="ad@gmail.com">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Şifrə (6+) *</label>
+                <input type="password" id="inlineRegPassword" placeholder="Şifrə">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Şifrə təkrarı *</label>
+                <input type="password" id="inlineRegPassword2" placeholder="Şifrəni təkrar yazın">
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn-primary" onclick="registerFromInline()">✅ Qeydiyyatdan Keç</button>
+              <button class="btn-soft" onclick="loginWithGoogle()">🌐 Google ilə Giriş</button>
+              <button class="btn-soft" onclick="openAuthModal('login')">Artıq hesabım var — Giriş</button>
+            </div>
+            <div id="inlineAuthMsg" class="auth-msg"></div>
+          </div>
+
+          <!-- TƏSDİQ PANELİ (QEYDİYYATDAN SONRA GÖRÜNƏR) -->
+         <div id="inlineVerifyCard" class="verify-panel" style="display:none; border-radius:14px;">
+  <b>📧 E-poçt təsdiqi</b>
+  <p id="inlineVerifyText" style="font-size:12.5px; margin:6px 0;"></p>
+  <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">
+    E-poçtunuza gələn <b>linkə klikləyin</b> — avtomatik təsdiqlənəcək.
+  </div>
+  <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+    <button class="btn-soft" onclick="resendVerificationEmail()">📨 Təkrar göndər</button>
+    <button class="btn-soft" onclick="refreshAuthState()">🔄 İndi yoxla</button>
+  </div>
+</div>
+
+          <!-- GİRİŞ ETMİŞ İSTİFADƏÇİ MƏLUMATLARI -->
+          <div id="profileDetailsCard" style="display:none; background:var(--bg-card); border:1.5px solid var(--border-color); border-radius:14px; padding:14px; flex-direction:column; gap:10px;">
+            <h4>👤 Şəxsi Məlumatlar (Ad, Soyad, Təvəllüd, Ləqəb, Gmail)</h4>
+            <div class="profile-form-grid">
+              <div>
+                <label style="font-size:12px; font-weight:700;">Ad *</label>
+                <input type="text" id="profFirstName" placeholder="Adınız">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Soyad *</label>
+                <input type="text" id="profLastName" placeholder="Soyadınız">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Təvəllüd *</label>
+                <input type="date" id="profBirthDate">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Ləqəb *</label>
+                <input type="text" id="profNickname" placeholder="Ləqəbiniz">
+              </div>
+              <div>
+                <label style="font-size:12px; font-weight:700;">Gmail / E-poçt *</label>
+                <input type="email" id="profEmail" placeholder="example@gmail.com">
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:4px;">
+              <div class="avatar-btn" id="profileBigAvatar" onclick="handleProfileAvatarClick(event)" style="width:64px; height:64px; font-size:28px;">👤</div>
+              <input type="file" id="avatarFileInput" accept="image/*" style="display:none;" onchange="handleAvatarUpload(event)">
+              <button class="btn-soft" onclick="document.getElementById('avatarFileInput').click()">Şəkil Yüklə</button>
+              <button class="btn-soft" onclick="cycleCuteAvatar()">🎲 Cici Avatar Dəyiş</button>
+              <button class="btn-primary" onclick="saveProfileDetails()">Yadda Saxla</button>
+            </div>
+            <div style="font-size:11.5px; color:var(--text-muted);">🦝 Yenot avatarı yalnız Admin üçündür.</div>
           </div>
 
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:10px;">
@@ -248,18 +339,6 @@
             <div class="letter-box" style="cursor:default;">
               <span><span data-emoji="tasks">📝</span> Görülən İş</span>
               <span class="letter-sub" id="tasksStat" style="font-size:16px;">0 tapşırıq</span>
-            </div>
-          </div>
-
-          <div style="background:var(--bg-card); border:1.5px solid var(--border-color); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px;">
-            <h4>Profil Şəkli, Maskot və Şəxsi Məlumatlar</h4>
-            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-              <div class="avatar-btn" id="profileBigAvatar" onclick="handleProfileAvatarClick(event)" style="width:64px; height:64px; font-size:28px;">🐰</div>
-              <input type="file" id="avatarFileInput" accept="image/*" style="display:none;" onchange="handleAvatarUpload(event)">
-              <button class="btn-soft" onclick="document.getElementById('avatarFileInput').click()">Şəkil Yüklə</button>
-              <button class="btn-soft" onclick="cycleCuteAvatar()">🎲 Cici Avatar Dəyiş</button>
-              <input type="text" id="userNameInput" placeholder="Adınız" style="max-width:180px;">
-              <button class="btn-primary" onclick="saveProfileName()">Yadda Saxla</button>
             </div>
           </div>
 
@@ -339,15 +418,65 @@
   </footer>
 </div>
 
-<!-- MODALLAR -->
+<!-- MODAL: GİRİŞ / QEYDİYYAT / ŞİFRƏ BƏRPASI -->
 <div class="modal-overlay" id="authModal">
-  <div class="modal-box">
-    <h3 style="color:var(--accent-pink);">dilcate-ə Giriş</h3>
-    <button class="btn-primary" style="display:flex; align-items:center; justify-content:center; gap:8px; font-size:15px; padding:12px;" onclick="loginWithGoogle()">
-      🌐 Google hesabı ilə Giriş (Firebase)
-    </button>
-    <div style="text-align:center; font-size:12px; color:var(--text-muted);">— və ya qonaq kimi davam et —</div>
-    <div style="display:flex; gap:8px; justify-content:flex-end;">
+  <div class="modal-box" style="max-width:500px;">
+    <h3 style="color:var(--accent-pink);">dilcate-ə Giriş / Qeydiyyat</h3>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">Giriş</button>
+      <button class="auth-tab" id="tabRegister" onclick="switchAuthTab('register')">Qeydiyyat</button>
+      <button class="auth-tab" id="tabReset" onclick="switchAuthTab('reset')">Şifrə bərpası</button>
+    </div>
+
+    <div id="authLoginBox" class="auth-pane active">
+      <input type="email" id="loginEmail" placeholder="Gmail / E-poçt ünvanınız">
+      <input type="password" id="loginPassword" placeholder="Şifrəniz">
+      <button class="btn-primary" onclick="loginWithEmailPassword()">Daxil Ol</button>
+      <button class="btn-soft" onclick="loginWithGoogle()">🌐 Google ilə Giriş</button>
+    </div>
+
+    <div id="authRegisterBox" class="auth-pane">
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <input type="text" id="regFirstName" placeholder="Adınız *">
+        <input type="text" id="regLastName" placeholder="Soyadınız *">
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div>
+          <label style="font-size:11.5px; font-weight:700;">Təvəllüd *</label>
+          <input type="date" id="regBirthDate">
+        </div>
+        <div>
+          <label style="font-size:11.5px; font-weight:700;">Ləqəb *</label>
+          <input type="text" id="regNickname" placeholder="Ləqəbiniz">
+        </div>
+      </div>
+      <input type="email" id="regEmail" placeholder="Gmail / E-poçt * (məs: ad@gmail.com)">
+      <input type="password" id="regPassword" placeholder="Şifrə (ən azı 6 simvol) *">
+      <input type="password" id="regPassword2" placeholder="Şifrəni təkrar yazın *">
+      <button class="btn-primary" onclick="registerWithEmail()">Qeydiyyatdan Keç</button>
+      <button class="btn-soft" onclick="loginWithGoogle()">🌐 Google ilə Qeydiyyat</button>
+    </div>
+
+    <div id="authResetBox" class="auth-pane">
+      <input type="email" id="resetEmail" placeholder="Gmail / E-poçt ünvanınız">
+      <button class="btn-primary" onclick="sendPasswordReset()">Bərpa linki Göndər</button>
+    </div>
+
+    <div id="authMsg" class="auth-msg"></div>
+<div id="verifyPanel" class="verify-panel" style="display:none;">
+  <b>📧 E-poçt təsdiqi</b>
+  <p id="verifyText" style="font-size:12.5px; margin:6px 0;"></p>
+  <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">
+    E-poçtunuza gələn <b>linkə klikləyin</b> — hesab avtomatik təsdiqlənəcək və bu pəncərə özü bağlanacaq.
+  </div>
+  <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+    <button class="btn-soft" onclick="resendVerificationEmail()">📨 Təkrar göndər</button>
+    <button class="btn-soft" onclick="refreshAuthState()">🔄 İndi yoxla</button>
+  </div>
+</div>
+
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:6px;">
       <button class="btn-soft" onclick="closeModal('authModal')">Bağla</button>
     </div>
   </div>
